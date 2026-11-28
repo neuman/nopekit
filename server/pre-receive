@@ -7,7 +7,8 @@ could not judge.
 
 Installed by Eddy's image as ``<bare>/hooks/pre-receive`` (mode 0755), by a
 symlink or a two-line sh shim (``#!/bin/sh`` / ``exec python3
-/opt/nopekit/server/pre-receive "$@"``), beside ``receive.fsckObjects=true``
+/opt/eddy/vendor/nopekit/server/pre-receive "$@"``: Eddy's own repository pins
+this one as ``vendor/nopekit``), beside ``receive.fsckObjects=true``
 and ``transfer.fsckObjects=true`` on the repository. What git gives it
 (verified on git 2.34.1 by a real push): stdin lines ``<old> <new> <ref>``;
 ``GIT_DIR=.`` with the cwd the repository; ``GIT_QUARANTINE_PATH``,

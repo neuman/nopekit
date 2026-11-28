@@ -20,8 +20,11 @@ Milestone 0 shipped two things:
   push by its refs, its trailers, its trees, its digests and its objects;
 - `server/pre-receive`, the hook that runs it.
 
-Milestone 1 adds the server that runs them (section 14): `server/eddy.py`, git over
-HTTP through that hook, and the screens. No act and no renderer land with it: a
+Milestone 1 adds the server that runs them (section 14): git over HTTP through that
+hook, and the screens. The server is not in this repository: it is Eddy's own,
+`github.com/neuman/eddy` (branch `lint-in-plugin`), which pins this one as
+`vendor/nopekit` and installs this repository's `server/pre-receive` as each thing's
+hook. Below, a path that begins `eddy/` is a path in that repository. No act and no renderer land with it: a
 candidate's views are drawn from the baked files its own commit holds. Until acts
 land, measurements, exports and preferences keep nopekit's sealed chains (`results/`,
 `exports/`, `preferences/`).
@@ -479,7 +482,7 @@ mode 0755, by symlink or by a two-line shell shim:
 
 ```sh
 #!/bin/sh
-exec python3 /opt/nopekit/server/pre-receive "$@"
+exec python3 /opt/eddy/vendor/nopekit/server/pre-receive "$@"
 ```
 
 It is run as a script, never with `-m`: `-m` puts the current directory first on
@@ -574,7 +577,7 @@ the server's keeper reads the hook's log; nothing landed either time.
 
 ## 11. The UI's file browser
 
-Served by `server/eddy.py` (section 14) as data: every route below answers JSON but
+Served by `eddy/server/eddy.py` (section 14) as data: every route below answers JSON but
 `raw`, which answers the blob's bytes. Every route is read-only over `vcs` reads, and
 none computes a status: what a route says of a commit is what `nopekit validate` would
 print for it (`commit/<sha>?validate=1`), and a token is a baked one or none.
@@ -685,7 +688,8 @@ test where one can be written.
 
 ## 14. The server
 
-`server/eddy.py` is Eddy as one standard-library process: it keeps each thing's bare
+`eddy/server/eddy.py` (Eddy's own repository, section 1) is Eddy as one
+standard-library process: it keeps each thing's bare
 repository under its own data directory, independent of any other host, and serves git,
 the screens and the push events over HTTP. It is not the spine: it starts
 `git http-backend` itself, because a push streams for minutes and `vcs`'s ten-second,
@@ -696,7 +700,7 @@ never-raise contract is not for that. Every read the screens make goes through `
 | path | what |
 |---|---|
 | `repos/<thing>.git` | a thing's bare repository, created under the hook: `receive.fsckObjects`, `transfer.fsckObjects`, `http.receivepack`, `HEAD` at `main`, and the two shims of section 10 (`hooks/pre-receive`, `hooks/post-receive`), rewritten at every start so a moved checkout or a new image points at its own scripts |
-| `events/<thing>.jsonl` | one JSON line per ref a push moved (`server/post-receive`): `at`, `ref`, `old`, `new`, `by`. A refused push leaves none |
+| `events/<thing>.jsonl` | one JSON line per ref a push moved (`eddy/server/post-receive`): `at`, `ref`, `old`, `new`, `by`. A refused push leaves none |
 | `tokens.json` | who may push: each token's login, an id and its SHA-256, mode 0600. The token itself is printed once and never kept |
 
 A thing's name is lower-case letters, digits and `-`, at most 64: the directory's and
@@ -715,7 +719,7 @@ under is the token's, never the user name typed beside it, and it reaches the ho
 the port; a push always needs a token. Plain HTTP carries the token in the clear: the
 default address is loopback, and anything wider belongs behind TLS.
 
-**The screens** are one page (`server/static/`) drawn from the data routes: section 11's,
+**The screens** are one page (`eddy/server/static/`) drawn from the data routes: section 11's,
 and these.
 
 - `GET /r/<thing>/family` → the family tree: every candidate on every line, newest
@@ -747,21 +751,9 @@ is missing.
 | `site/boxes/<id>/box.json` and its files | a box the agent supplies: `{"schema": 1, "kind": "image"\|"video"\|"custom", "src", "thumbnail", "section", "view"?, "about"?, "title"?, "caption"?, "aspect"?}` | drawn in its section with a yellow outline. A custom box is one HTML document in a sandboxed frame; it posts `{eddy: "ready"}` to its parent when it has drawn, and its thumbnail stays in front until then |
 | `eddy/marks.json` at the tip of `main` | `{"schema": 1, "marks": {"<Nope-Name>": "selected"\|"proposal"\|"not-selected"}}`, written by the agent | the tree's colours, and the candidate a project opens on. A mark changes after its candidate's commit is made, so it cannot live in that commit, and an evidence commit adds nothing but evidence (E36) |
 
-**Run it.**
-
-```sh
-python3 server/eddy.py token <login>     # prints a token, once
-python3 server/eddy.py new <thing>       # a bare repository under the hook
-python3 server/eddy.py serve             # http://127.0.0.1:8765/
-```
-
-or as the image, whose git is the 2.34.1 the hook was verified on:
-
-```sh
-docker build -f server/Dockerfile -t eddy .
-docker run -d --name eddy --restart unless-stopped -p 127.0.0.1:8765:8765 -v eddy-data:/srv/eddy eddy
-docker exec eddy eddy token <login>
-```
+**Run it.** From a clone of Eddy's repository (`git clone --recurse-submodules`), as its
+README says: `eddy.py token <login>`, `eddy.py new <thing>`, `eddy.py serve`, or its
+image, whose git is the 2.34.1 the hook was verified on.
 
 **Limits of the server**, beside section 13's:
 
