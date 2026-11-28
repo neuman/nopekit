@@ -623,7 +623,7 @@ class TheQuarantineIsAnExplicitPassthrough(_env.EnvCase):
 
 
 class TheReceiveReads(_env.EnvCase):
-    """Eddy milestone 0: the reads `nopekit validate` and the pre-receive hook
+    """Eddy milestone 0: the reads Eddy's validator and its pre-receive hook
     ask. Each on a repository built through `_env.git`: `-z` and
     length-prefixed output read exactly (a file name holding a newline stays
     one name; a blob that looks like a batch header is one blob), git's own

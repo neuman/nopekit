@@ -259,7 +259,8 @@ On a fresh clone `nopekit round` writes nothing and `git status`
 stays clean.
 
 `spec/packs.json` (`{"schema": 1, "packs": {}}`: the bracket pins no pack) is the
-spec's one real file under Eddy (`docs/EDDY_CONTRACT.md`): the pre-receive hook
+spec's one real file under Eddy (the git server a project is pushed to; its own
+repository, `github.com/neuman/eddy`, holds the contract): Eddy's pre-receive hook
 reads it to hold the pinned packs and the live list in `.nopekit/project.json` to
 the same names. It is not a record — no digest moves with it, the index never
 lists it, and committing it regenerated nothing above.

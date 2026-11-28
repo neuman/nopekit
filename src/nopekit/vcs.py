@@ -77,7 +77,8 @@ Three reads serve the writes (``changed_paths``, ``staged_paths``,
 
 Reading a push (Eddy milestone 0)
 ---------------------------------
-``nopekit validate`` and Eddy's pre-receive hook judge a push by what git
+Eddy's validator and its pre-receive hook (Eddy's own repository,
+``github.com/neuman/eddy``; this one holds no validator) judge a push by what git
 holds — refs, commits, trailers, trees, blobs, the objects new to the push —
 so the read half gains the reads under "reading a push" below. They ask about
 a repository that may be BARE: ``-C <bare>`` with ``GIT_DIR`` stripped finds
@@ -142,7 +143,7 @@ __all__ = [
     "operation",
     "add",
     "commit",
-    # reading a push (Eddy milestone 0): nopekit validate and the pre-receive hook
+    # reading a push (Eddy milestone 0): Eddy's validator and its pre-receive hook
     "ObjectDirs",
     "TreeEntry",
     "Change",
@@ -558,7 +559,7 @@ def commit_times(root: str | os.PathLike[str], relpaths: Iterable[str]) -> dict[
 
 
 # --------------------------------------------------------------------------- #
-# reading a push (Eddy milestone 0): nopekit validate and the pre-receive hook
+# reading a push (Eddy milestone 0): Eddy's validator and its pre-receive hook
 # --------------------------------------------------------------------------- #
 class ObjectDirs(NamedTuple):
     """The object stores a pre-receive hook is handed, passed to a read
