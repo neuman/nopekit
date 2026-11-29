@@ -648,7 +648,7 @@ def _load(root: str) -> Ledger:
 #: first index comes from its first command, like every later one. `validate`
 #: (Eddy milestone 0) runs against a repository, bare or not, that is no
 #: project of the cwd's: nothing to index, and nothing it may write.
-_INDEX_UNTOUCHED = frozenset({"doctor", "init", "validate"})
+_INDEX_UNTOUCHED = frozenset({"doctor", "init", "validate", "hook"})
 
 #: How many times `_touch_index` rebuilds when the records move underneath it.
 #: The rebuild takes no lock — `status` must stay usable while a tier-2 `check`
@@ -1118,6 +1118,11 @@ def cmd_init(args: argparse.Namespace) -> int:
     elif not inside and not getattr(args, "no_git", False):
         made = vcs.init_repo(root)
         git_info.update(started=made.ok, why=made.why)
+        # The repository is nopekit's own making, so its lint hook goes in with
+        # it (standalone lint); a repository that was already there is someone's,
+        # and gets one only when asked (`nopekit hook install`).
+        if made.ok:
+            git_info["hook"] = _hook_install(root).state
     elif not inside:
         git_info["why"] = "--no-git"
     else:
@@ -9468,6 +9473,20 @@ def _doctor_groups_row(results: list[dict], root: str, ledger: Ledger, view: Led
            f"every claim shows on one board")
 
 
+def _doctor_hook_row(results: list[dict], root: str) -> None:
+    """`doctor`'s `lint hook` row (standalone lint): present only once the
+    repository holds a ``cand/*`` line, so a project that keeps no line reads as
+    it always did. ok when the hook is installed and this checkout's; a warning
+    otherwise, never a FAIL — without the hook `nopekit candidate` still judges
+    what it commits, and what goes unjudged is the commit made by hand."""
+    lines = vcs.ref_tips(root, receive.CAND_PREFIX) if vcs.is_repo(root) else None
+    if not lines:
+        return
+    found = _hook_state(root)
+    _check(results, "lint hook", "ok" if found.state == "current" else "warn",
+           found.line.partition(": ")[2])
+
+
 def _doctor_readme_row(results: list[dict], root: str) -> None:
     """`doctor`'s `readme` row (SPEC 36): a warning, never a FAIL, when
     `README.md` lacks the Made-with-nopekit block — a project made before
@@ -9814,6 +9833,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     _doctor_milestone_rows(results, root, ledger)
     _doctor_requirement_rows(results, ledger)
     _doctor_people_row(results, root, ledger)
+    _doctor_hook_row(results, root)
 
     paths = store.project_paths(root)
     missing = [key for key in ("out", "inputs", "docs", "model")
@@ -10217,7 +10237,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
                          "spec_tree": found.spec_tree, "accepted_spec": found.accepted_spec}
                         for found in report.refs],
                "unanswered": report.unanswered, "pusher": report.pusher,
-               "ok": report.accepted})
+               "linter": _linter(), "ok": report.accepted})
         return 2 if report.unanswered else (0 if report.accepted else 1)
     for found in report.refs:
         for item in found.refusals:
@@ -10241,6 +10261,324 @@ def cmd_validate(args: argparse.Namespace) -> int:
         _say(report.unanswered)
         return 2
     return 0 if report.accepted else 1
+
+
+# --------------------------------------------------------------------------- #
+# the linted candidate and the local hook (standalone lint)
+# --------------------------------------------------------------------------- #
+#: The git hook that fires before any ref moves, in any repository, whatever
+#: moved it (git 2.28 and later). Rejected: ``pre-commit`` and ``commit-msg``
+#: (``update-ref``, ``branch -f`` and ``rebase`` move a line without them, and
+#: ``--no-verify`` skips both) and ``pre-push`` (it runs when the candidate
+#: leaves, and nopekit's promise is about the repository it wrote).
+HOOK_NAME = "reference-transaction"
+#: The words that say a hook file is nopekit's own: `hook install` rewrites a
+#: file that holds them and never one that does not.
+HOOK_MARK = "nopekit-lint-hook"
+
+_HOOK_SAID = {
+    "installed": "lint hook: installed at {path}; every move of a cand/* ref is judged "
+                 "before it lands",
+    "current": "lint hook: installed at {path}",
+    "absent": "lint hook: not installed, so a hand-made commit can move a cand/* ref "
+              "unjudged; `nopekit hook install` installs it",
+    "stale": "lint hook: {path} runs another nopekit checkout's script; "
+             "`nopekit hook install` points it at this one",
+    "foreign": "lint hook: {path} exists and is not nopekit's, so nothing was written; "
+               "to judge cand/* moves, have it run {detail} with its arguments and stdin",
+    "hooks-path": "lint hook: core.hooksPath is set, so the hooks directory ({path}) is "
+                  "someone's own and nopekit writes no hook there",
+    "no-repository": "lint hook: no git repository here",
+    "no-script": "lint hook: this nopekit has no {detail}, so there is nothing to install",
+    "failed": "lint hook: could not write {path}: {detail}",
+}
+
+
+class HookState(NamedTuple):
+    """Where the local lint hook stands: ``state`` is a key of `_HOOK_SAID`."""
+
+    state: str
+    path: str
+    detail: str
+
+    @property
+    def line(self) -> str:
+        return _HOOK_SAID[self.state].format(path=self.path, detail=self.detail)
+
+
+def _hook_script() -> str:
+    """``hooks/lint_ref.py`` of the checkout this module runs from."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(os.path.dirname(os.path.dirname(here)), "hooks", "lint_ref.py")
+
+
+def _hook_text() -> str:
+    """The sh shim written as ``.git/hooks/reference-transaction``. It passes on
+    only the ``prepared`` state (the one a non-zero exit aborts) and only moves
+    of a ``cand/*`` ref, so every other ref moves at the cost of one ``grep``;
+    and when the script it names is gone (the plugin was updated to another
+    directory) it refuses the cand/* move and says the one command that fixes
+    it, instead of failing with the shell's "not found"."""
+    python = shlex.quote(sys.executable or "python3")
+    script = shlex.quote(_hook_script())
+    return (
+        "#!/bin/sh\n"
+        f"# {HOOK_MARK} 1: written by `nopekit hook install`, and rewritten by it: do not edit.\n"
+        "# Before a ref moves, each move of a cand/* line is judged as Eddy judges a push.\n"
+        '[ "$1" = prepared ] || exit 0\n'
+        "moves=$(grep ' refs/heads/cand/') || exit 0\n"
+        f"[ -f {script} ] || {{ echo 'nopekit lint hook: its script is gone (the plugin "
+        "moved); run: nopekit hook install' >&2; exit 1; }\n"
+        f"printf '%s\\n' \"$moves\" | {python} {script}\n")
+
+
+def _hook_state(root: str) -> HookState:
+    """Read-only: what `doctor` and `hook` say."""
+    if not vcs.is_repo(root):
+        return HookState("no-repository", "", "")
+    where, configured = vcs.hooks_dir(root)
+    if where is None:
+        return HookState("no-repository", "", "")
+    path = os.path.join(where, HOOK_NAME)
+    if configured or configured is None:
+        return HookState("hooks-path", where, "")
+    script = _hook_script()
+    if not os.path.isfile(script):
+        return HookState("no-script", path, "hooks/lint_ref.py")
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            found = fh.read()
+    except FileNotFoundError:
+        return HookState("absent", path, "")
+    except OSError as exc:
+        return HookState("failed", path, str(exc))
+    if found == _hook_text() and os.access(path, os.X_OK):
+        return HookState("current", path, "")
+    if HOOK_MARK in found:
+        return HookState("stale", path, "")
+    return HookState("foreign", path, shlex.quote(script))
+
+
+def _hook_install(root: str) -> HookState:
+    """Write the shim when the hook is absent or an older one of nopekit's;
+    never over a hook someone else wrote, and never into a configured
+    ``core.hooksPath``. The one file this writes is inside the repository's git
+    directory: not a record, not a project path, not tracked."""
+    found = _hook_state(root)
+    if found.state not in ("absent", "stale"):
+        return found
+    try:
+        os.makedirs(os.path.dirname(found.path), exist_ok=True)
+        staging = f"{found.path}.nopekit-{os.getpid()}"
+        with open(staging, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(_hook_text())
+        os.chmod(staging, 0o755)
+        os.replace(staging, found.path)
+    except OSError as exc:
+        return HookState("failed", found.path, str(exc))
+    return HookState("installed", found.path, "")
+
+
+def cmd_hook(args: argparse.Namespace) -> int:
+    """`nopekit hook [install]`: the local lint hook (`hooks/lint_ref.py`).
+
+    With no word it says where the hook stands and writes nothing; `install`
+    writes it (`_hook_install`). It takes the directory it is run in, or
+    ``-C``'s: any directory of a git repository, a project or not, because the
+    hook is the repository's. Exit 0 when the hook is in place afterwards, 1
+    when it is not."""
+    root = os.path.abspath(getattr(args, "dir", None) or os.getcwd())
+    found = _hook_install(root) if getattr(args, "hook_command", None) == "install" \
+        else _hook_state(root)
+    if args.json:
+        _dump({"hook": found.state, "path": found.path, "summary": found.line})
+    else:
+        _say(found.line)
+    return 0 if found.state in ("installed", "current") else 1
+
+
+def _linter() -> dict[str, str]:
+    return {"nopekit": __version__, "digest": receive.fingerprint()}
+
+
+def _candidate_message(subject: str, body: str, kind: str, name: str, agent: str,
+                       model: str) -> str:
+    """The commit message `candidate` writes: the subject, the caller's body if
+    any, one sentence naming the linter that judged it, and the trailer block as
+    the last paragraph with nothing else in it (the contract's section 3)."""
+    linter = _linter()
+    lines = ["Nope-Schema: 1", f"Nope-Kind: {kind}"]
+    if name:
+        lines.append(f"Nope-Name: {name}")
+    lines += [f"Nope-Agent: {agent}", f"Nope-Model: {model}"]
+    parts = [subject]
+    if body:
+        parts.append(body)
+    parts.append(f"Linted before the line moved: nopekit {linter['nopekit']}, "
+                 f"linter {linter['digest'][:12] or 'unreadable'}.")
+    parts.append("\n".join(lines))
+    return "\n\n".join(parts) + "\n"
+
+
+def cmd_candidate(args: argparse.Namespace) -> int:
+    """`nopekit candidate NAME --line LINE --model ID -m SUBJECT`: make the
+    commit a line grows by, and move the line only when the validator accepts it.
+
+    What it does, in order: the round (`_round_run`, exactly `nopekit round`);
+    the staging `round --commit` does (every changed file in the project's
+    directory that git does not ignore, less what `rounds.stage_plan` names
+    instead, only as a person `people` lists); the commit, built as an object
+    with no ref moved (`vcs.write_tree`, `vcs.commit_tree`), its message ending
+    in the trailer block; `receive.validate_push` of the line's move, and of
+    `main`'s when `main` is the branch checked out; and only then one
+    transaction that moves the line and the checked-out branch
+    (`vcs.update_refs`), under the local hook when it is installed.
+
+    A refusal moves no ref: the lines are printed as `validate` prints them,
+    the files stay staged, and the commit object is left for git to collect.
+    What slipped through the design: a command that committed first and judged
+    after left a refused candidate on the branch, and the validator judges every
+    claiming commit a line holds, so each later candidate above it was refused
+    for an ancestor nobody could remove without rewriting history.
+
+    `--evidence` makes an evidence commit on a line that has a candidate (no
+    NAME). Exit codes are `validate`'s: 0 the line moved, 1 refused, 2 it could
+    not be judged or could not be made (no repository, no listed identity,
+    something staged beside the project, git did not answer)."""
+    root = _root(args)
+    evidence = bool(getattr(args, "evidence", False))
+    name = (args.name or "").strip()
+    line = (args.line or "").strip()
+    model = (args.model or "").strip()
+    text = (args.message or "").strip()
+    subject, _sep, body = text.partition("\n")
+    subject, body = subject.strip(), body.strip()
+    if evidence and name:
+        raise NopekitError("an evidence commit has no name: give --evidence and no NAME")
+    if not evidence and not receive.LINE_NAME.match(name):
+        raise NopekitError(f"{printable(name)!r} is not a candidate name: letters, digits, "
+                           f"'.', '_' and '-', at most 64, starting with a letter or a digit")
+    if not receive.LINE_NAME.match(line):
+        raise NopekitError(f"{printable(line)!r} is not a line name (--line): letters, digits, "
+                           f"'.', '_' and '-', at most 64, starting with a letter or a digit")
+    if not 0 < len(model) <= receive.MAX_VALUE_CHARS or printable(model) != model:
+        raise NopekitError("--model takes the id of the model that made this candidate, on "
+                           f"one line, at most {receive.MAX_VALUE_CHARS} characters")
+    if not subject:
+        raise NopekitError("-m takes the subject: one line that says what changed from the "
+                           "parent candidate and why")
+    if not vcs.is_repo(root):
+        raise NopekitError("a candidate is a commit and this project is in no git "
+                           "repository: run `git init` here first")
+    doing = vcs.operation(root)
+    branch = vcs.head_branch(root)
+    if doing == "detached" or (not doing and branch is None):
+        raise NopekitError("HEAD names no branch (detached), and a candidate moves the "
+                           "branch it is made on: check a branch out, then run candidate "
+                           "again")
+    if doing or doing is None:
+        raise NopekitError(f"the repository is in the middle of a {doing or 'git failure'}; "
+                           f"finish it, then run candidate again")
+    ledger = _load(root)
+    who, committer = vcs.ident(root), vcs.committer_ident(root)
+    people = list(getattr(ledger.meta, "people", None) or [])
+    if who is None or committer is None:
+        raise NopekitError("git has no identity here (user.name and user.email); a candidate "
+                           "is committed as a person")
+    for ident in (who, committer):
+        if rounds.listed(people, ident) is None:
+            raise NopekitError(f"{printable(ident)} is not in `people` in "
+                               f"{store.NOPEKIT_DIR}/{store.PROJECT_NAME}; a candidate is "
+                               f"committed only as a person listed there, as a round is")
+    outcome = _round_run(root, commit=False, wait_s=0.0, now=utcnow_iso())
+    if outcome.not_run:
+        raise NopekitError(f"the round did not run ({outcome.not_run.rstrip('.')}), so no "
+                           f"candidate was made")
+    with _lock(root):
+        changed = vcs.changed_paths(root)
+        if changed is None:
+            raise NopekitError("git did not list what changed; no candidate was made")
+        plan = rounds.stage_plan(root, changed)
+        if plan.staged:
+            added = vcs.add(root, plan.staged)
+            if not added.ok:
+                raise NopekitError(f"git did not stage the project's files ({added.why}); no "
+                                   f"candidate was made")
+        staged, beside = vcs.staged_paths(root), vcs.staged_outside(root)
+        if staged is None or beside is None:
+            raise NopekitError("git did not list what is staged; no candidate was made")
+        # The tree is the whole index (`vcs.write_tree`), so anything staged that
+        # this command did not stage itself would enter the candidate unlisted:
+        # a file beside the project, or one the plan named instead of staging (a
+        # secret's name, a file over the cap) that someone staged by hand.
+        unplanned = sorted(set(staged) - set(plan.staged)) + [f"/{p}" for p in beside]
+        if unplanned:
+            shown = ", ".join(printable(p) for p in unplanned[:6])
+            more = f" and {len(unplanned) - 6} more" if len(unplanned) > 6 else ""
+            raise NopekitError(f"staged, and not this candidate's to commit: {shown}{more}. "
+                               f"Commit or unstage them (`git restore --staged <path>`), then "
+                               f"run candidate again")
+        tree = vcs.write_tree(root)
+        if not tree.ok:
+            raise NopekitError(f"git did not write the tree ({tree.why}); no candidate was made")
+        parent = vcs.git_head(root)
+        made = vcs.commit_tree(root, tree.oid or "", parent,
+                               _candidate_message(subject, body,
+                                                  "evidence" if evidence else "candidate",
+                                                  name, args.agent, model))
+        if not made.ok or not made.oid:
+            raise NopekitError(f"git did not make the commit ({made.why}); no candidate was made")
+        new = made.oid
+        zero = "0" * len(new)
+        tips = vcs.ref_tips(root, "refs/heads/")
+        if tips is None:
+            raise NopekitError("git did not list the branches; no ref was moved")
+        ref = receive.CAND_PREFIX + line
+        updates = [(tips.get(ref, zero), new, ref)]
+        moves = [(ref, new, tips.get(ref, zero))]
+        if branch != ref:
+            moves.append((branch, new, tips.get(branch, zero)))
+            if branch == receive.MAIN:
+                updates.append((tips.get(branch, zero), new, branch))
+        found = receive.validate_push(root, updates, pusher="")
+        refusals = [item for one in found.refs for item in one.refusals]
+        notes = [item for one in found.refs for item in one.notes]
+        moved = None
+        hook = _hook_state(root)
+        if found.accepted and not found.unanswered:
+            hook = _hook_install(root)
+            moved = vcs.update_refs(root, moves)
+    label = f"cand/{line}"
+    what = "evidence" if evidence else f"candidate {name}"
+    landed = bool(moved is not None and moved.ok)
+    if landed:
+        summary = (f"{what} on {label} at {new[:12]}: linted (linter "
+                   f"{_linter()['digest'][:12] or 'unreadable'}), and the line moved")
+    elif found.unanswered:
+        summary = f"{found.unanswered}; no ref moved"
+    elif refusals:
+        summary = (f"refused: {len(refusals)} problem(s) on {label}; no ref moved and the "
+                   f"files stay staged. Fix each line above and run candidate again")
+    else:
+        summary = (f"judged and accepted, but git did not move the refs "
+                   f"({moved.why if moved is not None else 'not tried'}); no ref moved")
+    code = 0 if landed else (2 if found.unanswered or not refusals else 1)
+    if args.json:
+        _dump({"candidate": name or None, "kind": "evidence" if evidence else "candidate",
+               "line": line, "ref": ref, "oid": new if landed else None, "ok": landed,
+               "refusals": [item._asdict() for item in refusals],
+               "notes": [item._asdict() for item in notes],
+               "unanswered": found.unanswered, "linter": _linter(),
+               "hook": hook.state, "summary": summary})
+        return code
+    # The round's paragraph is `round`'s to print: this command says what the
+    # validator said of the commit, and no claim's status.
+    for item in refusals + notes:
+        _say(receive.format_line(item))
+    _say(summary)
+    if hook.state not in ("installed", "current"):
+        _say(hook.line)
+    return code
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -10681,6 +11019,37 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by", default="", metavar="LOGIN",
                    help="the signed-in pusher (NOPE_PUSHER); recorded, judged by no rule yet")
     p.set_defaults(func=cmd_validate)
+
+    # -- candidate, hook (standalone lint) ---------------------------------- #
+    p = sub.add_parser("candidate", parents=[common],
+                       help="make a candidate's commit and move its line only when the "
+                            "validator accepts it: the round, the commit with its trailer "
+                            "block, `validate`, then the refs")
+    p.add_argument("name", nargs="?", help="the candidate's name (Nope-Name), used once on "
+                                           "its line; none with --evidence")
+    p.add_argument("--line", required=True, metavar="LINE",
+                   help="the line it grows: refs/heads/cand/LINE")
+    p.add_argument("-m", "--message", required=True, metavar="SUBJECT",
+                   help="one line: what changed from the parent candidate and why (text "
+                        "after a line break is the body)")
+    p.add_argument("--model", required=True, metavar="ID",
+                   help="the id of the model that made it (Nope-Model)")
+    p.add_argument("--agent", default=receive.AGENTS[0], choices=list(receive.AGENTS),
+                   help=f"Nope-Agent (default {receive.AGENTS[0]})")
+    p.add_argument("--evidence", action="store_true",
+                   help="an evidence commit on the line's latest candidate, in place of a "
+                        "new candidate")
+    p.set_defaults(func=cmd_candidate)
+
+    hook = sub.add_parser("hook", parents=[common],
+                          help="the local lint hook: every move of a cand/* ref judged "
+                               "before it lands; with no word, where it stands")
+    hook_sub = hook.add_subparsers(dest="hook_command", metavar="<sub>")
+    hook.set_defaults(func=cmd_hook)
+    p = hook_sub.add_parser("install", parents=[common],
+                            help="write .git/hooks/reference-transaction (never over a "
+                                 "hook that is not nopekit's)")
+    p.set_defaults(func=cmd_hook)
 
     _tag_subparsers(parser)
     return parser

@@ -211,12 +211,10 @@ sealed, and a hand edit is refused on every command.
 **Every evaluator must be able to fail.** It declares a negative control and passes its
 known-good one (`selftest/known_good.py`, written before your first evaluator); until
 `nopekit gate selftest` shows both, its claim reads Gap.
-
 **Every claim names its mechanism**: `by`, `how` in words, and the evaluators you expect.
 
 **Never hand-edit a generated file**: `site/data/`, `.nopekit/ledger.json`,
 `.nopekit/round.json`, `REPORT.md`. If an output is wrong, fix its source and regenerate.
-
 **Never write a number without its reason and what lost** — in the model's docstring and
 `PARAMS`, or a decision's rejected alternatives.
 
@@ -248,7 +246,9 @@ nopekit packs skills            # the live packs' PACK.md, lenses and skills: re
 nopekit model [trace]           # the model as nopekit sees it; trace: what each choice moves
 nopekit site serve --watch --detach   # the live site, its own process; --stop stops it
 nopekit doctor                  # what is wrong, and what to do; writes nothing
-nopekit validate <repo> <ref> <old> <new>   # what an Eddy server will say of a push; with one, `curl <its address>/agent.md` and follow it
+nopekit candidate <name> --line <line> --model <id> -m '<what changed, why>'   # the only way a cand/<line> grows: round, commit, validate, then the refs
+nopekit hook install            # the local lint hook: a hand-made move of a cand/* ref is refused
+nopekit validate <repo> <ref> <old> <new>   # what any reader, an Eddy server included, says of a move; with Eddy, `curl <its address>/agent.md`
 ```
 
 ## Reference

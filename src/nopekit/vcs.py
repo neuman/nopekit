@@ -1449,3 +1449,110 @@ def commit(root: str | os.PathLike[str], relpaths: Iterable[str], subject: str,
     if code == 0:
         return Wrote(True, git_head(root), "")
     return Wrote(False, None, _refused(code, first))
+
+
+# --------------------------------------------------------------------------- #
+# a candidate's commit: built and judged before any ref moves (standalone lint)
+# --------------------------------------------------------------------------- #
+# `nopekit candidate` makes the one commit a line may grow by. `commit` above
+# cannot make it: it moves the checked-out branch as it commits, so a commit the
+# validator then refused would already sit on a branch, and every later
+# candidate above it would be refused for its ancestor. These three build the
+# commit as a loose object (`write_tree`, `commit_tree`) and move the refs in
+# one transaction (`update_refs`) only after `receive.validate_push` accepted
+# it. Rejected: `commit` then `reset --soft` on a refusal (a process killed
+# between the two leaves the refused commit on the branch).
+def head_branch(root: str | os.PathLike[str]) -> str | None:
+    """The full ref ``HEAD`` names (``refs/heads/main``), an unborn branch
+    included; ``None`` when ``HEAD`` is detached, outside a repository or on
+    any failure. Read-only."""
+    name = (_text(_git(root, ["symbolic-ref", "-q", "HEAD"])) or "").strip()
+    return name if name.startswith("refs/heads/") and _ref_arg(name) else None
+
+
+def staged_outside(root: str | os.PathLike[str]) -> list[str] | None:
+    """The staged paths of the repository holding ``root`` that lie OUTSIDE
+    ``root``, relative to the repository's top level, sorted; ``[]`` when the
+    project is the whole repository; ``None`` on failure. Read-only.
+    `staged_paths` asks only about ``.``, and `write_tree` writes the whole
+    index: without this a file staged beside the project would enter a
+    candidate nobody listed it in."""
+    prefix = _text(_git(root, ["rev-parse", "--show-prefix"]))
+    names = _nul_list(_git(root, ["-c", "core.quotepath=false", "diff", "--cached",
+                                  "--name-only", "-z", "--no-renames"]))
+    if prefix is None or names is None:
+        return None
+    prefix = prefix.strip()
+    return sorted({name for name in names if name and not name.startswith(prefix)}
+                  if prefix else ())
+
+
+def hooks_dir(root: str | os.PathLike[str]) -> tuple[str | None, bool | None]:
+    """``(the repository's hooks directory, whether core.hooksPath is set)``:
+    the directory absolute (``rev-parse --git-path hooks``, which follows a
+    linked work tree to the common directory), ``None`` on failure; the flag
+    ``None`` when git did not say. Read-only. A configured ``core.hooksPath``
+    is someone's own arrangement (a tracked ``.husky/``, a directory every
+    repository on the machine shares): the caller writes no hook there."""
+    where = (_text(_git(root, ["rev-parse", "--git-path", "hooks"])) or "").strip()
+    code, _out, _err = _ask(root, ["config", "--get", "core.hooksPath"])
+    configured = True if code == 0 else (False if code == 1 else None)
+    if not where:
+        return None, configured
+    return os.path.abspath(os.path.join(os.fspath(root), where)), configured
+
+
+def write_tree(root: str | os.PathLike[str]) -> Wrote:
+    """The index as a tree object (``write-tree``): ``oid`` is the tree's id.
+    It writes objects and moves nothing."""
+    code, out, first = _git_write(root, ["write-tree"])
+    oid = _oid(out.decode("ascii", "replace").strip()) if code == 0 else None
+    if oid is None:
+        return Wrote(False, None, _refused(code, first) if code != 0
+                     else "refused: write-tree printed no tree id")
+    return Wrote(True, oid, "")
+
+
+def commit_tree(root: str | os.PathLike[str], tree: str, parent: str | None,
+                message: str) -> Wrote:
+    """A commit object for ``tree`` on ``parent`` (``None``: a root commit),
+    its message read from stdin exactly as given, under git's configured
+    identity (``user.useConfigOnly=true``, as `commit`): ``oid`` is the new
+    commit's id. No ref moves and no commit hook runs: the caller judges the
+    object (`receive.validate_push`) and moves the refs itself."""
+    tree_id = _oid(tree)
+    parent_id = _oid(parent) if parent is not None else None
+    if tree_id is None or (parent is not None and parent_id is None) or not message.strip():
+        return Wrote(False, None, "refused: not a tree id, a parent id and a message")
+    args = ["-c", "user.useConfigOnly=true", "commit-tree", tree_id]
+    if parent_id is not None:
+        args += ["-p", parent_id]
+    code, out, first = _git_write(root, args, stdin_bytes=message.encode("utf-8"))
+    oid = _oid(out.decode("ascii", "replace").strip()) if code == 0 else None
+    if oid is None:
+        return Wrote(False, None, _refused(code, first) if code != 0
+                     else "refused: commit-tree printed no commit id")
+    return Wrote(True, oid, "")
+
+
+def update_refs(root: str | os.PathLike[str],
+                moves: Sequence[tuple[str, str, str]]) -> Wrote:
+    """Move every ``(ref, new, old)`` in ONE transaction (``update-ref --stdin
+    -z``): all of them or none. ``old`` is the value the ref must hold now —
+    all zeros for a ref that must not exist — so a ref someone moved since it
+    was read refuses the whole transaction. The repository's
+    ``reference-transaction`` hook runs, and a refusing one is ``why``."""
+    data = b""
+    for move in moves:
+        if len(move) != 3:
+            return Wrote(False, None, "refused: a move is (ref, new, old)")
+        ref, new, old = _ref_arg(move[0]), _oid(move[1]), _oid(move[2])
+        if ref is None or new is None or old is None or not ref.startswith("refs/"):
+            return Wrote(False, None, "refused: not a full ref and two object ids")
+        data += b"update " + os.fsencode(ref) + b"\0" + new.encode() + b"\0" + old.encode() + b"\0"
+    if not data:
+        return Wrote(False, None, "refused: no ref to move")
+    code, _out, first = _git_write(root, ["update-ref", "--stdin", "-z"], stdin_bytes=data)
+    if code == 0:
+        return Wrote(True, None, "")
+    return Wrote(False, None, _refused(code, first))

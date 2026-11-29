@@ -174,7 +174,15 @@ below names:
    agent's `bom/bom.json`, which its sourcing evaluators read, out of every round);
    `init` starts a git repository only where git says positively that the project
    sits in none (in review, a "dubious ownership" refusal read as "none" and nested
-   one inside an existing repository); `model trace` (phase 3b) writes, under
+   one inside an existing repository), and installs the lint hook only in a
+   repository it started; `hook install` (standalone lint) writes one file, the
+   repository's `reference-transaction` hook, inside the git directory — never over a
+   hook that is not nopekit's, never into a configured `core.hooksPath`; `candidate`
+   writes what `round` writes, then one commit object, and moves the line and the
+   checked-out branch in one transaction only after `receive.validate_push` accepts
+   the commit — a refusal moves no ref (designed against: a command that committed and
+   then judged left a refused candidate on the branch, where every later candidate was
+   refused for its ancestor); `model trace` (phase 3b) writes, under
    `.nopekit/trace/`, a trace file per design it observed and an amber file per
    evaluation — each a new
    path, written only whole and never rewritten — and its scratch under the ignored
@@ -569,8 +577,8 @@ layout in full, with each writer.
 | `src/nopekit/store.py` | the records: one file per record, the strict reader, the writer, the generated index, the one-time legacy migration |
 | `src/nopekit/milestones.py` | the boundary that spends: a milestone's closure, the export's refusals and judgment, disagreements, the test card, the package |
 | `src/nopekit/verdicts.py` | the per-gate verdict cache: what a gate read (`ParamTrace`, `LedgerView`, the audit hook), portable digests and the spine digest, rho, cache and control entries, freshness, admission at the gate's current version, the one resolver every reader uses, the sweep `check` runs, and `last_check.json` |
-| `src/nopekit/vcs.py` | the only git edge: a read half (argv form, a clean environment, a timeout, never raises) and a writing half (`init_repo`, `add`, `commit`) under its own contract |
-| `src/nopekit/receive.py` | Eddy's push validator (`nopekit validate`, milestone 0): the ref layout, the trailer schema, each claiming commit's tree and its diff against the previous claiming commit, the state file's five checks, the object scan, and the rule table (`RULES`, `NOTES`) the contract mirrors; executes nothing from the tree, starts no git process itself, writes nothing in the repository, fails closed |
+| `src/nopekit/vcs.py` | the only git edge: a read half (argv form, a clean environment, a timeout, never raises) and a writing half (`init_repo`, `add`, `commit`) under its own contract; and, for `nopekit candidate`, a commit built before any ref moves (`write_tree`, `commit_tree`) and the one transaction that moves the refs (`update_refs`) |
+| `src/nopekit/receive.py` | Eddy's push validator (`nopekit validate`, milestone 0): the ref layout, the trailer schema, each claiming commit's tree and its diff against the previous claiming commit, the state file's five checks, the object scan, and the rule table (`RULES`, `NOTES`) the contract mirrors; executes nothing from the tree, starts no git process itself, writes nothing in the repository, fails closed; `fingerprint()` says which linter it is |
 | `src/nopekit/derivation.py` | the trace: each choice moved ±10% in copies, what moved, the order it infers, amber, the background start (non-spine, clock-free) |
 | `src/nopekit/graph.py` | the typed falsification graph (SPEC 19): nodes and typed edges from the records, the registry and the served verdict entries, and the status tokens beside it — what the round record holds and the site's map draws |
 | `src/nopekit/page.py` | the two pages' baked data (SPEC 28-33, 40): the map's layout from the graph and the groups, `map.json` and `page.json`, the floor, next steps, the evidence plan, the stamps, and invariant 14's checker |
@@ -580,11 +588,12 @@ layout in full, with each writer.
 | `packs/` | domain packs: evaluators (`gates/`) and proposers (`proposers/`). Ordinary directories: no build step, no registration |
 | `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/` | one plugin, three hosts: a manifest each, held to one name, version (`VERSION`) and description by `tests/test_plugin.py` (`OnePluginThreeHosts`); `marketplace.json` serves Claude Code and Codex |
 | `skills/` | the skills every host loads (`nopekit`, `pack-authoring`); `agents/openai.yaml` is each one's Codex listing |
-| `hooks/` | the plugin's Stop hook: `hooks.json` (Claude Code's format, which Codex reads too) and `cursor-hooks.json` (Cursor's, `stop.py --cursor`); `stop.py` runs `nopekit round --hook`, which commits each round, with the session's cwd kept off the import path |
+| `hooks/` | the plugin's Stop hook: `hooks.json` (Claude Code's format, which Codex reads too) and `cursor-hooks.json` (Cursor's, `stop.py --cursor`); `stop.py` runs `nopekit round --hook`, which commits each round, with the session's cwd kept off the import path. And `lint_ref.py`, the body of the local lint hook `nopekit hook install` writes into a repository (`docs/EDDY_CONTRACT.md` section 15): every move of a `cand/*` ref judged by `nopekit validate` before it lands, a crash read as a refusal |
 | `server/` | Eddy's pre-receive hook, `pre-receive`: `nopekit validate --stdin` with the quarantine handed over as flags and a crash read as a refusal — the inverse of the Stop hook's exit contract. Installed in the bare repository by Eddy's image; never a plugin host's. The server that installs it (milestone 1; `docs/EDDY_CONTRACT.md` section 14) is Eddy's own repository, `github.com/neuman/eddy`, branch `lint-in-plugin`, which pins this one as `vendor/nopekit` |
 | `AGENTS.md` | Codex's and Cursor's way in: it points here |
 | `examples/bracket/` | the reference project — zero dependencies, runs the whole loop |
 | `tests/` | the honesty invariants and the pack gate-on-the-gates |
+| `tests/test_candidate.py` | standalone lint: `nopekit candidate` lands a commit only when the validator accepts it and a refusal moves no ref; the local hook refuses a hand-made move of a line; the limit, pinned (hooks switched off, and a reader's `validate` still refuses the line); the linter's fingerprint |
 | `tests/_env.py` | the one environment every test subprocess runs in (`_env.run`): a temp `HOME`, no user packs, git isolated from the machine, the tools still visible |
 | `tests/_projects.py` | test projects built once: a bracket copy (the legacy bracket by default, the committed one with `migrated=True`), and a pack's baseline wrapped as a project |
 | `tests/_draw_standin.py` | a stand-in renderer for bound figures: installed as `nopekit-test-draw` on a temporary PATH, it writes committed fixture bytes (a PNG Pillow made, a GLB trimesh made) and logs each call; it plants a crash, a hang, an oversize file and inputs moved mid-draw |

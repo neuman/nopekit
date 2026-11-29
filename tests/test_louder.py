@@ -1163,6 +1163,10 @@ NOT_A_STATUS_RENDERER: dict[tuple[str, ...], str] = {
     # Eddy milestone 0.
     ("validate",): "judges a push by its refs, trailers, trees and digests; loads an entry "
                    "only for its shape, never for a claim's status, and prints no claim",
+    # Standalone lint.
+    ("candidate",): "runs the round and prints none of its paragraph: only what `validate` "
+                    "says of the commit it made, and which refs moved; no claim, no status",
+    ("hook", "install"): "writes the repository's lint hook and says where; reads no verdict",
 }
 
 

@@ -300,8 +300,10 @@ class InitStartsARepository(_env.EnvCase):
     def test_json_carries_git_and_people(self):
         root = os.path.join(self.tmp(), "fresh")
         doc = json.loads(self._init(root, "--json").stdout)
+        # "hook": the lint hook goes into a repository init itself started
+        # (standalone lint; test_candidate holds what it does).
         self.assertEqual(doc["git"], {"started": True, "inside": False, "why": "",
-                                      "ignored": False})
+                                      "ignored": False, "hook": "installed"})
         self.assertIsNone(doc["people_refused"])
         self.assertEqual(doc["meta"]["people"], [{"name": _env.IDENTITY["GIT_AUTHOR_NAME"],
                                                   "email": _env.IDENTITY["GIT_AUTHOR_EMAIL"]}])

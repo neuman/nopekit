@@ -497,6 +497,13 @@ def operation(root) -> str | None                # read: "" | merge | rebase | c
 def add(root, relpaths) -> Wrote                 # --literal-pathspecs add --all, paths on stdin
 def commit(root, relpaths, subject, body) -> Wrote   # -c user.useConfigOnly=true commit --only,
                                                  #   paths on stdin; oid = HEAD after
+# a candidate's commit (standalone lint): built and judged before any ref moves
+def head_branch(root) -> str | None              # read: refs/heads/<branch>; None when HEAD is detached
+def staged_outside(root) -> list[str] | None     # read: staged paths beside the project, from the top level
+def hooks_dir(root) -> tuple[str | None, bool | None]   # read: the hooks directory; whether core.hooksPath is set
+def write_tree(root) -> Wrote                    # write-tree: the index as a tree object; oid = the tree's
+def commit_tree(root, tree, parent, message) -> Wrote   # commit-tree, the message on stdin; no ref moves, no commit hook
+def update_refs(root, moves) -> Wrote            # update-ref --stdin -z: every (ref, new, old), or none
 # reading a push (Eddy milestone 0): nopekit validate and the pre-receive hook. `repo` may be bare.
 class ObjectDirs(NamedTuple): directory: str; alternates: str = ""   # GIT_OBJECT_DIRECTORY (the quarantine) and
                                                  #   GIT_ALTERNATE_OBJECT_DIRECTORIES (the main store), as the hook got them

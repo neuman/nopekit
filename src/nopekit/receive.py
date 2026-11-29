@@ -2169,3 +2169,36 @@ def validate_push(repo: str, updates: Sequence[tuple[str, str, str]], *,
     except _Unanswered as exc:
         return Report(tuple(refs), exc.line, pusher)
     return Report(tuple(refs), "", pusher)
+
+
+# --------------------------------------------------------------------------- #
+# which linter this is
+# --------------------------------------------------------------------------- #
+#: The files whose code IS the linter: the rules (this file) and the git reads
+#: they are asked through (`vcs.py`). Rejected: `verdicts.SPINE_MODULES` (those
+#: four key a verdict entry; an edit to a rule here must not re-key every
+#: cached verdict) and every module this file imports (a docstring fix in the
+#: site builder would then change which linter a candidate says it met).
+LINTER_FILES = ("receive.py", "vcs.py")
+
+
+def fingerprint() -> str:
+    """Which linter this is: the sha256 of `LINTER_FILES`' canonical AST
+    digests (`verdicts.canonical_ast_digest`: comments and docstrings do not
+    move it, code does). ``""`` when a file cannot be read or parsed — a linter
+    that cannot say what it is says nothing.
+
+    `nopekit candidate` writes it into the commit it makes and ``validate
+    --json`` prints it, so a reader whose own copy refuses a candidate can see
+    whether the two copies are the same rules. It is the generator's word for
+    which copy it ran, never evidence that the candidate is linted: a reader
+    finds that out by running its own copy (the contract's section 15)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    parts: list[str] = []
+    for name in LINTER_FILES:
+        try:
+            with open(os.path.join(here, name), "rb") as fh:
+                parts.append(f"{name}:{verdicts.canonical_ast_digest(fh.read())}")
+        except (OSError, SyntaxError, ValueError):
+            return ""
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()

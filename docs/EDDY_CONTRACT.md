@@ -770,3 +770,95 @@ image, whose git is the 2.34.1 the hook was verified on.
    record of what the person said, bound to no person.
 4. **Plain HTTP.** A token on a non-loopback address is readable on the wire.
 
+
+## 15. Standalone: the same rule in the clone
+
+Sections 1 to 14 put the rule at the server's door. This section puts the same rule,
+the same validator and the same lines in the agent's own clone, so nopekit writes a
+`cand/*` line only as linted commits with no server anywhere, and Eddy becomes one
+reader among others: any client that runs `nopekit validate` on a repository finds out
+for itself whether a line holds.
+
+Three things hold it, each weaker than the one before it and each catching what the
+one before lets through.
+
+**1. `nopekit candidate` makes the commit.** The agent does not write the trailer block
+by hand:
+
+```sh
+nopekit candidate <name> --line <line> --model <id> -m '<what changed, why>'
+nopekit candidate --evidence --line <line> --model <id> -m '<what the evidence is>'
+```
+
+In order: the round, exactly as `nopekit round` runs it; the staging `round --commit`
+does (every changed file in the project's directory that git does not ignore, less a
+directory, a file over the cap and a name that looks like a secret, and only as a
+person `people` lists); the commit, built as an object while no ref moves, its message
+ending in section 3's trailer block; the validator, on the line's move and on `main`'s
+when `main` is checked out; and only then one transaction that moves the line and the
+checked-out branch. A refusal prints section 8's lines and moves nothing: the branch
+is where it was, the files stay staged, and the refused commit is on no ref. Something
+staged that the command did not stage itself (a file beside the project, a file the
+staging rule named instead of staging) stops it before any commit is made, because the
+commit's tree is the whole index. Exit codes are `validate`'s.
+
+What slipped through the design: a command that committed and then judged left a
+refused candidate on the branch. The validator judges every claiming commit a line
+holds, so each later candidate above it was refused for an ancestor nobody could remove
+without rewriting history.
+
+**2. A hook judges every other move.** Git runs a repository's `reference-transaction`
+hook before any ref moves, whatever moved it, and a non-zero exit aborts the move.
+`nopekit hook install` writes it, and `nopekit init` installs it in a repository it
+starts:
+
+```sh
+nopekit hook install
+nopekit hook
+```
+
+The hook passes on only moves of `refs/heads/cand/*`, puts the ref's tip as it stands in
+place of git's `<old>` (git hands a hook all zeros when the caller named no old value,
+which would read a rewritten line as a new one and pass E04), and runs
+`nopekit validate <repo> --stdin`. So `git commit` on a line, `git update-ref`,
+`git branch -f` and a rebase are each judged as a push is, and a working commit moved
+onto a line is refused with E24. A crash, a failed import or a git that does not answer
+refuses the move. When the script the hook names is gone (the plugin moved to another
+directory) a line's move is refused with the command that repairs it, and every other
+ref still moves. It is never written over a hook that is not nopekit's, and never into
+a configured `core.hooksPath`: `nopekit hook` and `nopekit doctor` say so, and
+`candidate` still judges what it commits. `doctor` has a `lint hook` row once the
+repository holds a line.
+
+**3. A reader checks for itself.** The validator executes nothing from a tree and reads
+no clock and no environment, so whether a line holds is a property of the repository:
+
+```sh
+nopekit validate <repo> refs/heads/cand/<line> 0 <tip>
+```
+
+Any client can ask it with its own copy: Eddy at its door (section 10), a viewer when
+it opens a repository, a person on another machine. `nopekit candidate` writes which
+linter it ran into the commit's message (`Linted before the line moved: nopekit
+<version>, linter <12 hex>.`), and `validate --json` prints the same fingerprint under
+`linter`: the digest of the validator's and the git edge's code, which a comment does
+not move and a line of code does. It is the agent's word for which copy it ran, and it
+lets a reader whose own copy disagrees see whether the two are the same rules. It is
+never evidence that a candidate is linted.
+
+**What this does not hold.**
+
+1. **The hook is a file in the repository.** Whoever can write `.git` can remove it or
+   run git with `core.hooksPath` pointed elsewhere, and the plugin's own files are
+   writable by the agent's user unless the machine makes them otherwise (another owner,
+   a sandbox). The hook stops the hand-made commit, not the determined one. A reader's
+   own `validate` finds that one: pinned by
+   `test_candidate.WhatTheHookCannotStopAReaderFinds`.
+2. **A repository cannot prove its own past.** A line reset to an older candidate, or
+   deleted, validates as a shorter line. Holding that a line only grew takes something
+   outside the repository that remembers its earlier tips: any remote that refuses a
+   non-fast-forward push, Eddy among them.
+3. **Linted is not true.** Section 13's limits are unchanged: a linted candidate can
+   carry a forged pass, and only re-execution (`export`, a renderer) closes that.
+4. **The commit hooks do not run.** `candidate` builds its commit with `commit-tree`,
+   so a repository's `pre-commit` and `commit-msg` hooks never see it.
