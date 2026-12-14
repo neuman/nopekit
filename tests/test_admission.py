@@ -1643,7 +1643,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write(project, "claims/C1.json", json.dumps(SHELF_CLAIM) + "\n")
         write(project, "selftest/known_good.py", SHELF_PASSTHROUGH_KNOWN_GOOD)
         write(project, "selftest/bad.py", SHELF_IDENTITY)
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
         code, _first = check_json(self, project)
@@ -1685,7 +1685,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write(project, "claims/C1.json", json.dumps(SHELF_CLAIM) + "\n")
         write(project, "selftest/known_good.py", SHELF_KNOWN_GOOD)
         write(project, "selftest/bad.py", SHELF_LONG)
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
         code, data = check_json(self, project)
@@ -1741,7 +1741,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write(project, "claims/C1.json", json.dumps(SHELF_CLAIM) + "\n")
         write(project, "selftest/known_good.py", SHELF_KNOWN_GOOD)
         write(project, "selftest/bad.py", SHELF_LONG)
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         junit = os.path.join(project, ".nopekit", "out", "junit.xml")
         last_check = os.path.join(project, ".nopekit", "cache", "last_check.json")
@@ -1841,7 +1841,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write(project, "selftest/bad.py", fixture)
         if known_good is not None:
             write(project, "selftest/known_good.py", known_good)
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         code, data = check_json(self, project)
         self.assertEqual(code, 0, data)
@@ -1993,7 +1993,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write_shelf_gate(project, gate.replace(SHELF_FIXTURE_DECL, SHELF_OUTSIDE_DECL))
         write(project, "claims/C1.json", json.dumps(SHELF_CLAIM) + "\n")
         write(project, SHELF_OUTSIDE_FIXTURE, fixture)
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return project
 
@@ -2333,7 +2333,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write(project, "claims/C1.json", json.dumps(SHELF_CLAIM) + "\n")
         for rel, text in files.items():
             write(project, rel, text)
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         code, data = check_json(self, project)
         self.assertEqual(code, 0, data)
@@ -2487,7 +2487,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write(project, "selftest/bad.py", SHELF_LONG)
         write(project, "inputs/data/limit.json", json.dumps({"span": 100.0}) + "\n")
         write(project, "claims/C1.json", json.dumps(SHELF_CLAIM) + "\n")
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         code, data = check_json(self, project)
         self.assertEqual(code, 0, data)
@@ -2516,7 +2516,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         write(project, "claims/C1.json", json.dumps(SHELF_CLAIM) + "\n")
         write(project, "selftest/known_good.py", SHELF_KNOWN_GOOD_LOADS_THE_MODEL)
         write(project, "selftest/bad.py", fixture)
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         code, data = check_json(self, project)
         self.assertEqual(code, 1, data)
@@ -2626,7 +2626,7 @@ class AdmissionIsDemonstrated(_env.EnvCase):
         for cid, tag in RUN_TIME_CLAIMS.items():
             write(project, f"claims/{cid}.json", json.dumps(
                 dict(SHELF_CLAIM, statement=f"Span within 100 mm ({tag})", tags=[tag])) + "\n")
-        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf")
+        proc = cli(project, "init", "--model", "model/shelf.py", "--name", "shelf", "--score-bar", "0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         code, data = check_json(self, project)
         self.assertEqual(code, 0, data)

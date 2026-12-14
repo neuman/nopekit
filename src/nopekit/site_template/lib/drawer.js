@@ -16,6 +16,8 @@
 
 import { el, mount } from "./dom.js";
 import { outcomeLook, tokenChip } from "./format.js";
+import { drawerVisualItem, isImageHref, renderGauge } from "./boxes.js";
+import { drawChart } from "./figures.js";
 
 /** The blocks that explain one claim, in the order a reader asks for them:
  *  what it reads now and why, the value against the limit, how it is settled,
@@ -61,6 +63,7 @@ export function claimBlocks(row, page, { onClaim } = {}) {
           el("h4", { text: "Evaluators" }),
           el("ul", { class: "cb-evals" }, ...row.evaluators.map((ev) => evaluatorItem(ev, words))))
       : null,
+    visualsBlock(row, words),
     figuresLine(row, words),
     row.amber ? amberBlock(row.amber) : null,
     row.physical ? physicalBlock(row.physical) : null,
@@ -87,6 +90,57 @@ export function claimBlocks(row, page, { onClaim } = {}) {
   ];
 }
 
+/** Embedded falsifier & claim visuals inside the grounded state diagram popup
+ *  (and floor): renders verdict-bound figures (PNG stills, Vega-Lite charts,
+ *  3D fields), verdict-bound measured-vs-limit gauges, and linked boxes/views,
+ *  each linking straight to the full visual in the page below. */
+function visualsBlock(row, words) {
+  const figs = (row.figures || []).filter((f) => f && (f.src || (f.chart && f.chart.spec) || f.field_src));
+  const boxes = (row.boxes || []).filter((b) => b && (b.src || b.thumbnail));
+  const gauges = (row.gauges || []).filter((g) => g && g.gate);
+  if (!figs.length && !boxes.length && !gauges.length) return null;
+  const items = [];
+  for (const f of figs) {
+    const href = `${location.pathname}#fig-${row.id}`;
+    if (f.chart && f.chart.spec) {
+      const host = el("div", { class: "nk-drawer-chart" });
+      drawChart(host, f.chart, ((words && words.figure) || {}).chart_offline || "", f.title || f.view || row.id);
+      items.push(el("div", { class: "nk-drawer-visual nk-drawer-visual-col" },
+        el("div", { class: "nk-drawer-visual-meta" },
+          el("a", { class: "nk-drawer-visual-title", href, text: f.title || f.view || row.id }),
+          el("span", { class: "muted small", text: f.gate ? ` (${f.gate})` : "" })),
+        host,
+        el("p", { class: "nk-drawer-visual-links small" },
+          el("a", { href, text: "Jump to figure below" }))));
+    } else if (f.src) {
+      items.push(el("div", { class: "nk-drawer-visual" },
+        el("a", { class: "nk-drawer-thumb-link", href },
+          el("img", { class: "nk-drawer-thumb", src: f.src, alt: f.alt || f.title || f.view || row.id, loading: "lazy" })),
+        el("div", { class: "nk-drawer-visual-meta" },
+          el("a", { class: "nk-drawer-visual-title", href, text: f.title || f.view || row.id }),
+          el("p", { class: "nk-drawer-visual-links small" },
+            el("a", { href, text: "Jump to figure below" }),
+            " · ",
+            el("a", { href: f.src, target: "_blank", rel: "noopener", text: "View image" })))));
+    } else if (f.field_src) {
+      items.push(el("div", { class: "nk-drawer-visual" },
+        el("div", { class: "nk-drawer-visual-meta" },
+          el("a", { class: "nk-drawer-visual-title", href, text: f.title || f.view || row.id }),
+          el("p", { class: "nk-drawer-visual-links small" },
+            el("a", { href, text: "Inspect 3D field below" })))));
+    }
+  }
+  for (const b of boxes) {
+    items.push(drawerVisualItem(b));
+  }
+  for (const g of gauges) {
+    items.push(renderGauge(g));
+  }
+  return el("div", { class: "cb-block nk-drawer-visuals" },
+    el("h4", { text: "Falsifier visuals" }),
+    ...items);
+}
+
 /** One line, no images (issue #15, C14): how many pictures the claim has and
  *  a link to its card on the board, with the bake's sentence of which result
  *  they come from. A figure with no file is not a picture, and is not counted.
@@ -111,6 +165,12 @@ function evaluatorItem(ev, words) {
       el("code", { class: "mono cb-eval-id", text: ev.id })),
     ev.detail ? el("p", { class: "cb-detail", text: ev.detail }) : null,
     ev.basis_word ? el("p", { class: "cb-basis muted", text: ev.basis_word }) : null,
+    ev.score && typeof ev.score.score === "number"
+      ? el("p", {
+          class: "cb-score muted",
+          text: `Score ${ev.score.score}/100 · ${ev.score.source || "from-scratch"}${ev.score.builds ? ` · ${ev.score.builds} builds` : ""}`,
+        })
+      : null,
     ev.stale_reason ? el("p", { class: "cb-stale", text: ev.stale_reason }) : null,
     (ev.evidence || []).length
       ? el("ul", { class: "cb-evidence" }, ...ev.evidence.map((item) => el("li", {},

@@ -44,6 +44,7 @@ from nopekit.models import Locator, NegativeControl, Tier, Verdict
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 
 _pm = _load_path(_os.path.join(_HERE, "_process_model.py"))
+_vis = _load_path(_os.path.join(_HERE, "_visuals.py"))
 
 # What the part is called once ``views/part.py`` has drawn it. Loaded the same way
 # and for the same reason as the arithmetic above: the node name a locator carries
@@ -451,6 +452,11 @@ def bed_fit(ctx: GateContext) -> Verdict:
                   f"({fx:.0f}x{fy:.0f}x{fz:.0f} mm {how})",
         )]
 
+    svg = _vis.bed_fit_svg(
+        ctx, fx=fx, fy=fy, fz=fz, bed_x=bed_x, bed_y=bed_y, bed_z=bed_z,
+        brim=brim, usable_x=usable_x, usable_y=usable_y, util=util,
+        how=how, passed=util <= 1.0,
+    )
     return Verdict(
         gate="fdm.bed_fit",
         passed=util <= 1.0,
@@ -460,6 +466,7 @@ def bed_fit(ctx: GateContext) -> Verdict:
         detail=f"{fx:.0f}x{fy:.0f}x{fz:.0f} mm vs {usable_x:.0f}x{usable_y:.0f} usable "
                f"({bed_x:.0f}x{bed_y:.0f} bed - 2x{brim:.1f} brim) x {bed_z:.0f} Z; "
                f"{how}, worst util {util:.2f} in {driver}" + set_note,
+        evidence=[svg],
         locators=locators,
     )
 
@@ -644,6 +651,10 @@ def min_wall(ctx: GateContext) -> Verdict:
                   + ("" if table is not None else ", off-table"))
 
     perims = thin / bead if bead > 0 else 0.0
+    svg = _vis.min_wall_svg(
+        ctx, thin=thin, limit=limit, bead=bead, perims=perims,
+        nozzle=nozzle, passed=thin >= limit,
+    )
     return Verdict(
         gate="fdm.min_wall",
         passed=thin >= limit,
@@ -652,6 +663,7 @@ def min_wall(ctx: GateContext) -> Verdict:
         units="mm",
         detail=f"thinnest section {thin:.2f} mm = {perims:.1f} beads vs "
                f"{limit:.2f} mm minimum ({source})",
+        evidence=[svg],
     )
 
 
@@ -792,6 +804,10 @@ def layer_alignment(ctx: GateContext) -> Verdict:
     knock = _directional_knockdown(phi, ratio)
 
     if util is _MISSING:
+        svg = _vis.layer_alignment_svg(
+            ctx, phi=phi, limit_deg=ADVERSE_LAYER_ANGLE_DEG, knock=knock,
+            util=None, derated=None, passed=phi <= ADVERSE_LAYER_ANGLE_DEG,
+        )
         return Verdict(
             gate="fdm.layer_alignment",
             passed=phi <= ADVERSE_LAYER_ANGLE_DEG,
@@ -801,10 +817,15 @@ def layer_alignment(ctx: GateContext) -> Verdict:
             detail=f"load at {phi:.0f} deg to the layer plane ({build_note}), "
                    f"knockdown {knock:.2f}x; ANGLE ONLY — no 'utilisation' in the "
                    f"projection, so the derating was not applied to a margin",
+            evidence=[svg],
         )
 
     util = float(util)
     derated = util / knock if knock > 0 else float("inf")
+    svg = _vis.layer_alignment_svg(
+        ctx, phi=phi, limit_deg=ADVERSE_LAYER_ANGLE_DEG, knock=knock,
+        util=util, derated=derated, passed=derated <= 1.0,
+    )
     return Verdict(
         gate="fdm.layer_alignment",
         passed=derated <= 1.0,
@@ -814,6 +835,7 @@ def layer_alignment(ctx: GateContext) -> Verdict:
         detail=f"load at {phi:.0f} deg to the layer plane ({build_note}): "
                f"{kind} utilisation {util:.2f} ({util_key}) / knockdown {knock:.2f} "
                f"= {derated:.2f} vs 1.00 ({ratio_note})",
+        evidence=[svg],
     )
 
 
@@ -912,6 +934,11 @@ def print_time_est(ctx: GateContext) -> Verdict:
     mass_frac = mass_g / limit_g if limit_g > 0 else float("inf")
     driver = "time" if time_frac >= mass_frac else "filament mass"
 
+    svg = _vis.print_time_svg(
+        ctx, hours=hours, limit_h=limit_h, mass_g=mass_g, limit_g=limit_g,
+        infill=infill, layer_h=layer_h, speed=speed,
+        passed=max(time_frac, mass_frac) <= 1.0,
+    )
     return Verdict(
         gate="fdm.print_time_est",
         passed=max(time_frac, mass_frac) <= 1.0,
@@ -923,6 +950,7 @@ def print_time_est(ctx: GateContext) -> Verdict:
                f"infill, {shell_src}) — {layer_h:.2f} mm layers at {speed:.0f} mm/s "
                f"x {DUTY_FACTOR:.2f} duty; {driver} is the binding one at "
                f"{max(time_frac, mass_frac):.2f} of its ceiling. Not a slice.",
+        evidence=[svg],
     )
 
 

@@ -2402,6 +2402,22 @@ def _argv_files(argv: Any, cwd: Any) -> list[str]:
     return out
 
 
+def _is_library_cpu_probe(shown: str) -> bool:
+    """True when a third-party library (e.g. ``numpy.testing._private.utils``)
+    runs ``lscpu`` at import time to probe CPU SIMD features — not a solver
+    subprocess invoked by project or pack code."""
+    if shown != "lscpu":
+        return False
+    frame = sys._getframe(2)
+    while frame is not None:
+        fname = frame.f_code.co_filename
+        if fname and fname != __file__ and not fname.endswith("subprocess.py") \
+                and not fname.startswith("<"):
+            return _library_path(os.path.abspath(fname))
+        frame = frame.f_back
+    return False
+
+
 def _process(traces: tuple, executable: Any, argv: Any, cwd: Any = None) -> None:
     """A subprocess: opaque (its own reads are invisible here), plus its argv
     files as reads. The root / pack-dir filter on those is classification's
@@ -2413,6 +2429,8 @@ def _process(traces: tuple, executable: Any, argv: Any, cwd: Any = None) -> None
     # An undecodable byte in an executable name must not become a lone
     # surrogate in a channel name the entry writer later encodes as UTF-8.
     shown = shown.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    if _is_library_cpu_probe(shown):
+        return
     channel = f"subprocess:{shown or '?'}"
     files = _argv_files(argv[1:] if isinstance(argv, (list, tuple)) else argv, cwd)
     for trace in traces:
@@ -3216,6 +3234,8 @@ _SUPERSEDING_KINDS = ("error", "self-skip")
 
 _ENTRY_FIELDS = ("schema", "gate", "rho", "code", "spine", "reads", "instruments",
                  "verdict", "digest")
+_ENTRY_FIELDS_SCORED = ("schema", "gate", "rho", "code", "spine", "reads", "instruments",
+                        "verdict", "score", "digest")
 _CODE_FIELDS = ("digest", "files", "fallback")
 _READ_FIELDS = ("params", "files", "dirs", "ledger", "model", "opaque")
 _CONTROL_READ_FIELDS = ("params", "files", "dirs", "ledger", "host", "opaque")
@@ -4362,6 +4382,7 @@ class Entry:
     verdict: dict
     digest: str = ""
     path: str = field(default="", compare=False, repr=False)
+    score: dict | None = None
 
     @property
     def name(self) -> str:
@@ -4370,9 +4391,14 @@ class Entry:
 
     def body(self) -> dict:
         """Every field but ``digest``, in file order."""
-        return {"schema": SCHEMA, "gate": self.gate, "rho": self.rho, "code": self.code,
-                "spine": self.spine, "reads": self.reads, "instruments": self.instruments,
-                "verdict": self.verdict}
+        out: dict[str, Any] = {
+            "schema": SCHEMA, "gate": self.gate, "rho": self.rho, "code": self.code,
+            "spine": self.spine, "reads": self.reads, "instruments": self.instruments,
+            "verdict": self.verdict,
+        }
+        if self.score is not None:
+            out["score"] = self.score
+        return out
 
     def to_verdict(self) -> Verdict:
         """The cached verdict: ``rho`` the full address, ``duration_s`` and
@@ -4503,11 +4529,12 @@ def _existing_differs(existing: bytes, body: dict, gate: str, name: str,
         return "kept-first", (f"{gate}: {name}.json holds a different rho with the same "
                               f"{RHO_CHARS}-character prefix; the first file is kept")
     moved = [key for key in body if parsed.get(key) != body[key]]
-    if moved == [hint]:
-        if hint == "instruments":
+    allowed = {hint} | ({"score"} if hint == "instruments" else set())
+    if moved and set(moved) <= allowed:
+        if "instruments" in moved:
             return "exists", (f"{gate}: {name} was recorded under other instruments "
-                              f"({_canonical_json(parsed.get(hint))}; here "
-                              f"{_canonical_json(body[hint])}); the first entry is kept")
+                              f"({_canonical_json(parsed.get('instruments'))}; here "
+                              f"{_canonical_json(body['instruments'])}); the first entry is kept")
         return "exists", ""
     return "kept-first", (f"nondeterministic detail: {gate} {name} — the same inputs and "
                           f"the same outcome wrote different bytes in {', '.join(moved)}; "
@@ -4589,7 +4616,7 @@ def _load_entry(path: str, gate_id: str | None) -> tuple[Entry | None, str]:
         return None, f"not strict JSON ({exc})"
     if not isinstance(data, dict):
         return None, "not a JSON object"
-    if list(data) != list(_ENTRY_FIELDS):
+    if list(data) not in (list(_ENTRY_FIELDS), list(_ENTRY_FIELDS_SCORED)):
         return None, f"keys are {list(data)}, not {list(_ENTRY_FIELDS)}"
     if data["schema"] != SCHEMA or isinstance(data["schema"], bool):
         return None, f"schema {data['schema']!r} is not {SCHEMA}: written by another spine"
@@ -4614,12 +4641,21 @@ def _load_entry(path: str, gate_id: str | None) -> tuple[Entry | None, str]:
     why = _problem_in_block(data["verdict"])
     if why:
         return None, why
-    body = {key: data[key] for key in _ENTRY_FIELDS if key != "digest"}
+    score_val = data.get("score")
+    if "score" in data:
+        if (not isinstance(score_val, dict)
+                or isinstance(score_val.get("score"), bool)
+                or not isinstance(score_val.get("score"), int)
+                or not (0 <= score_val["score"] <= 100)):
+            return None, "score must be an object with integer score 0..100"
+    keys = _ENTRY_FIELDS_SCORED if "score" in data else _ENTRY_FIELDS
+    body = {key: data[key] for key in keys if key != "digest"}
     if data["digest"] != _digest_of(body):
         return None, "hand-edited entry: its digest does not match its content"
     entry = Entry(gate=data["gate"], rho=data["rho"], code=code, spine=data["spine"],
                   reads=data["reads"], instruments=data["instruments"],
-                  verdict=data["verdict"], digest=data["digest"], path=path)
+                  verdict=data["verdict"], digest=data["digest"], path=path,
+                  score=score_val)
     if os.path.basename(path) != entry.name + ".json":
         return None, f"its name does not match its content (it holds {entry.name}.json)"
     return entry, ""
@@ -4725,7 +4761,7 @@ def record_verdict(root: str, spec: Any, fn: Any, verdict: Verdict, *,
     anchors = anchors if anchors is not None else _default_anchors(root, spec, fn)
     keyed = _keyed(gate_id, spec, fn, trace=trace, reads=reads, anchors=anchors,
                    digests=digests)
-    result = write_entry(root, _entry_for(spec, verdict, keyed, anchors))
+    result = write_entry(root, _entry_for(spec, verdict, keyed, anchors, root=root))
     forget(root, gate_id, ("", keyed.rho))
     return result
 
@@ -4760,12 +4796,32 @@ def _keyed(gate_id: str, spec: Any, fn: Any, *, trace: GateTrace | None, reads: 
     return _Keyed(gate_id, code, read_set, spine, rho(gate_id, spine, code, read_set))
 
 
-def _entry_for(spec: Any, verdict: Verdict, keyed: _Keyed, anchors: Anchors) -> Entry:
-    """The entry a keyed pass or fail is written as."""
+def _entry_for(spec: Any, verdict: Verdict, keyed: _Keyed, anchors: Anchors, *,
+               root: str | None = None, ledger_track: Any = None) -> Entry:
+    """The entry a keyed pass or fail is written as, with the falsifier's
+    current empirical score baked outside ``verdict`` (so score updates never
+    change ``out8`` or trigger N04)."""
+    baked_score = None
+    if spec is not None:
+        from . import scores as _scores
+        pack_dir = None
+        if getattr(spec, "pack", "") and anchors is not None:
+            for pname, pdir in getattr(anchors, "packs", ()) or ():
+                if pname == spec.pack:
+                    pack_dir = pdir
+                    break
+        baked_score = _scores.for_gate(
+            spec,
+            root=root,
+            pack_dir=pack_dir,
+            current_code=keyed.code.digest,
+            ledger_track=ledger_track,
+        ).to_dict()
     return Entry(gate=keyed.gate, rho=keyed.rho, code=keyed.code.to_dict(), spine=keyed.spine,
                  reads=keyed.reads.to_dict(),
                  instruments=instruments_for(spec, keyed.code) if spec is not None else {},
-                 verdict=_verdict_block(verdict, anchors))
+                 verdict=_verdict_block(verdict, anchors),
+                 score=baked_score)
 
 
 # --------------------------------------------------------------------------- #
@@ -9410,6 +9466,7 @@ def _fresh_control_dir(root: str, gate_id: str, sweep_out: str = "") -> str:
             raise NopekitError(f"the control scratch {_shown(root, path)} holds the "
                                 f"sweep's out_dir {out}; refusing to empty it")
     shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path, exist_ok=True)
     return path
 
 
@@ -9952,6 +10009,7 @@ def _fresh_good_dir(root: str, gate_id: str, sweep_out: str = "") -> str:
     sibling, never inside it, so neither run reads the other's files."""
     path = _fresh_control_dir(root, gate_id, sweep_out) + ".good"
     shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path, exist_ok=True)
     return path
 
 
@@ -10718,7 +10776,9 @@ def _sweep_one(s: _Session, spec: Any, fn: Any, state: Any, run_ctx: Any, *,
     if force and isinstance(state, Stale) and state.conflict and not disagrees:
         disagrees = ("records", str(state.reasons[0] if state.reasons else _TWO_OUTCOMES))
     if measured:
-        entry = _entry_for(spec, verdict, keyed, s.anchors)
+        _ledger = getattr(s.now, "ledger", None)
+        entry = _entry_for(spec, verdict, keyed, s.anchors, root=s.root,
+                           ledger_track=track_record(_ledger) if _ledger is not None else None)
         name = entry.name
         if (force and not disagrees and isinstance(state, Fresh)
                 and state.entry.rho == keyed.rho
@@ -11101,13 +11161,18 @@ def write_last_check(root: str, result: SweepResult, resolution: Resolution, *, 
     if not result.record or _filtered(result.only):
         return None
     from . import claims as _claims                # a reader's module: never at import (§3.1)
+    from . import scores as _scores
     root = os.path.abspath(root)
     base = result.ledger if result.ledger is not None else Ledger()
     view_ = view(base, resolution)
     stale = resolution.stale_gates
-    composed = _claims.compositions(view_, registry=result.registry, stale_gates=stale)
+    gate_scores = _scores.for_registry(result.registry, root=root, ledger=view_,
+                                       resolution=resolution)
+    composed = _claims.compositions(view_, registry=result.registry, stale_gates=stale,
+                                    gate_scores=gate_scores)
     worst: dict[str, Any] = {"claim": None, "gate": None, "detail": None, "cause": None}
-    blocking = (_claims.blocking(view_, result.registry, stale_gates=stale)
+    blocking = (_claims.blocking(view_, result.registry, stale_gates=stale,
+                                 gate_scores=gate_scores)
                 if result.registry is not None else [])
     if blocking:
         # The most urgent blocker by `claims.severity` — the order `check`

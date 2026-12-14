@@ -307,7 +307,7 @@ class InitStartsARepository(_env.EnvCase):
         self.assertIsNone(doc["people_refused"])
         self.assertEqual(doc["meta"]["people"], [{"name": _env.IDENTITY["GIT_AUTHOR_NAME"],
                                                   "email": _env.IDENTITY["GIT_AUTHOR_EMAIL"]}])
-        self.assertEqual(len(doc["next"]), 4)
+        self.assertEqual(len(doc["next"]), 5)
 
     def test_a_refused_init_starts_no_repository(self):
         root = os.path.join(self.tmp(), "fresh")

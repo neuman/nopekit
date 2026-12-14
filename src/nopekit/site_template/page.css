@@ -441,6 +441,28 @@ html:has(.viewnav) { scroll-padding-top: calc(var(--viewnav-h) + 8px); }
 @media (max-width: 759px) { :root { --drawer-w: 100vw; } }
 @media (prefers-reduced-motion: reduce) { #nk-drawer, #nk-drawer.is-open { transition: none; } }
 
+/* ---- viewer-agnostic visual boxes & drawer previews ------------------------ */
+.nk-box-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 16px 0 22px; }
+.nk-box { margin: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; display: flex; flex-direction: column; }
+.nk-box-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--grid); font-size: 13.5px; font-weight: 600; }
+.nk-box-about { font-size: 11.5px; color: var(--ink-2); background: var(--grid); padding: 1px 6px; border-radius: 6px; }
+.nk-box-media { display: block; background: var(--bg); }
+.nk-box-media img, .nk-box-media video { display: block; width: 100%; height: auto; }
+.nk-box-stage { position: relative; width: 100%; background: var(--bg); overflow: hidden; }
+.nk-box-stage .nk-box-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity 0.2s ease; z-index: 2; }
+.nk-box-stage.is-ready .nk-box-thumb { opacity: 0; pointer-events: none; }
+.nk-box-stage .nk-box-iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 1; }
+.nk-box-cap { padding: 9px 14px; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--grid); }
+.nk-drawer-visuals { display: grid; gap: 10px; }
+.nk-drawer-visual { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: start; border: 1px solid var(--border); border-radius: 10px; padding: 8px; background: var(--surface); }
+.nk-drawer-thumb-link { display: block; border-radius: 6px; overflow: hidden; border: 1px solid var(--grid); background: var(--bg); }
+.nk-drawer-thumb { display: block; width: 84px; height: 63px; object-fit: cover; }
+.nk-drawer-visual-meta { min-width: 0; }
+.nk-drawer-visual-title { font-weight: 600; font-size: 13.5px; display: block; margin-bottom: 2px; }
+.nk-drawer-visual-meta p { margin: 2px 0 0; }
+.nk-ev-thumb-link { display: block; margin-top: 6px; }
+.nk-ev-thumb { display: block; max-width: 100%; max-height: 160px; border-radius: 6px; border: 1px solid var(--border); }
+
 /* ---- phones ----------------------------------------------------------------- */
 @media (max-width: 860px) {
   h1 { font-size: 34px; }
@@ -451,3 +473,70 @@ html:has(.viewnav) { scroll-padding-top: calc(var(--viewnav-h) + 8px); }
   .hero { padding-top: 52px; }
 }
 @media (max-width: 360px) { h1 { font-size: 30px; } }
+
+.nk-drawer-visual-col {
+  flex-direction: column;
+}
+.nk-drawer-chart {
+  width: 100%;
+  min-height: 140px;
+}
+.nk-gauge {
+  margin: 0.45rem 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 6px;
+  background: var(--surface, rgba(255, 255, 255, 0.02));
+}
+.nk-gauge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.25rem;
+}
+.nk-gauge-gate {
+  color: var(--ink, inherit);
+}
+.nk-gauge-val {
+  color: var(--muted, #9aa4b2);
+  font-size: 0.78rem;
+}
+.nk-gauge-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.nk-gauge-track {
+  fill: var(--line, #2a2f3a);
+}
+.nk-gauge-ok {
+  fill: var(--good, #3fb950);
+  opacity: 0.28;
+}
+.nk-gauge-limit {
+  stroke: var(--muted, #9aa4b2);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+.nk-gauge-dot.tone-good {
+  fill: var(--good, #3fb950);
+  stroke: var(--bg, #0d1117);
+  stroke-width: 1.5;
+}
+.nk-gauge-dot.tone-bad {
+  fill: var(--bad, #f85149);
+  stroke: var(--bg, #0d1117);
+  stroke-width: 1.5;
+}
+.nk-gauge-dot.tone-warn {
+  fill: var(--warn, #d29922);
+  stroke: var(--bg, #0d1117);
+  stroke-width: 1.5;
+}
+.nk-gauge-axis {
+  fill: var(--muted, #9aa4b2);
+  font-size: 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}

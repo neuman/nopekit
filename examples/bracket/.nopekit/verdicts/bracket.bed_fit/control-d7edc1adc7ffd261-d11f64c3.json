@@ -2,10 +2,10 @@
   "schema": 1,
   "kind": "control",
   "gate": "bracket.bed_fit",
-  "rho": "ade9982287cd9177ca118dd19370a39ca73aff7842d03699345fbed7977bf978",
-  "static": "d860f8b60aa8ec2aadab69e3a35016c7a33d51638e8de77bbefa1936053780a3",
+  "rho": "d7edc1adc7ffd2616a3daa1f2cade7afeb5d09701d4f0a9ae6ae1765c720c29b",
+  "static": "ab79bf28ac55e5a5d44924c32729a6155e62cc3d8ee9cb0cf081eb4ea3885d36",
   "static_parts": {
-    "spine": "b9c5046a0430346c084cc073ce23a13dab1788c34c118bdc75b3a3aabc9cee29",
+    "spine": "8b256a84b2a662115bb0d62c19bc60ec0ff4e37927e87d9df73eaac24a2a8f74",
     "code": {
       "digest": "9fdf57d7941a26cf0a8a9f07382ac77dc910b1614e5dfda32faf1ddb5cf56850",
       "files": [
@@ -191,5 +191,5 @@
   "measured": 413.5,
   "limit": 204.0,
   "units": "mm",
-  "digest": "468234d6c782ba11955804b8e2b29c3dc9eb423d4cdc6e18ecd9ce84915741e2"
+  "digest": "542271da749f184662b0fe063dddd0f831aeb0c1b65152d5c5bb3de55c95112f"
 }

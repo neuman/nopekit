@@ -379,6 +379,8 @@ _SITE_WORDS: Mapping[str, Any] = MappingProxyType({
         "awaiting-judgment": "The claim waits for the judgment of its expert.",
         "on-article": "A test on a part built from the current design passed.",
         "judged": "The expert judged that the claim holds.",
+        "low-score": "The evaluator passed. Its score is below the project trust bar.",
+        "provisional": "The evaluator passed below the trust bar. A person accepts it for now.",
     }),
     # What settles each cause: STE text and the commands (`page.settle`).
     "settle": MappingProxyType({
@@ -419,6 +421,7 @@ _SITE_WORDS: Mapping[str, Any] = MappingProxyType({
                         "last check run, and this page cannot show that it is still current. "
                         "Before the spend, nopekit export {milestone} runs it again.",
         "outside": "The design is outside the range that the evaluator was tested on.",
+        "low_score": "Use a higher-score pack or solver, confirm on a built part, or accept it provisionally.",
         "find": "No evaluator checks {id} yet. Find one or write one.",
         "owner": "{id} is an assumption. Its owner records it in their own shell.",
         "reason": "{id} is an assumption with no reason. Write the reason in the claim file.",
@@ -808,6 +811,8 @@ HUMAN: Mapping[str, Any] = MappingProxyType({
         ClaimCause.AWAITING_JUDGMENT: "awaits {authority}'s judgment",
         ClaimCause.ON_ARTICLE: "checked on article {article}",
         ClaimCause.JUDGED: "judged by {authority}",
+        ClaimCause.LOW_SCORE: "below falsifier score bar",
+        ClaimCause.PROVISIONAL: "provisional, accepted by {owner}",
     }),
     # Where a claim's evidence bottoms out, as every human channel prints it
     # (P2.5a-D1, D20; GLOSSARY §1 *terminal*). In P2.5a every automated claim
@@ -2664,6 +2669,12 @@ def reason(composed: Any, ledger: Ledger, claim: Claim, *, full: bool = False,
             gate=verdict.gate, value=f"{_num(verdict.measured)}{unit}", claim=claim.id,
             condition=claim.acceptance.render(), limit=f"{_num(verdict.limit)}{unit}")
         return f"{lead}: {body}"
+    if cause in (ClaimCause.LOW_SCORE, ClaimCause.PROVISIONAL):
+        gid = verdict.gate if verdict is not None else (composed.cites[0] if composed.cites else "")
+        if cause is ClaimCause.PROVISIONAL:
+            head = lead.format(owner=_one(claim.owner) or "owner")
+            return f"{head}: {gid}" if gid else head
+        return f"{lead}: {gid} (confirm on a built part or use a higher-score pack)" if gid else lead
     if cause in (ClaimCause.OUTSIDE_CONTEXT, ClaimCause.FALLBACK) and verdict is not None:
         words_ = context_words(verdict.unqualified)
         if cause is ClaimCause.FALLBACK:
@@ -4111,7 +4122,8 @@ def _claim_text(claim: Claim) -> str:
 # --------------------------------------------------------------------------- #
 def _compositions(ledger: Ledger, registry: Any, stale: bool,
                   stale_gates: Collection[str] = (),
-                  unseen_gates: Collection[str] = ()) -> dict[str, Any]:
+                  unseen_gates: Collection[str] = (),
+                  gate_scores: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Every claim's `claims.Composed` — status AND cause — judged against the
     LIVE registry, not the cache.
 
@@ -4126,7 +4138,8 @@ def _compositions(ledger: Ledger, registry: Any, stale: bool,
     `claims.compose`: the words of a Stale claim, never its status.
     """
     return claim_logic.compositions(ledger, registry=registry, stale=stale,
-                                    stale_gates=stale_gates, unseen_gates=unseen_gates)
+                                    stale_gates=stale_gates, unseen_gates=unseen_gates,
+                                    gate_scores=gate_scores)
 
 
 def _statuses(ledger: Ledger, registry: Any, stale: bool,
@@ -5071,6 +5084,7 @@ def _section_gaps(ledger: Ledger, composed: Mapping[str, Any], registry: Any, *,
                + by_cause[ClaimCause.NO_REASON])
     no_evaluator = by_cause[ClaimCause.NO_EVALUATOR]
     outside = by_cause[ClaimCause.OUTSIDE_CONTEXT]
+    low_score = by_cause[ClaimCause.LOW_SCORE]
     unjudged = (by_cause[ClaimCause.NO_AUTHORITY]
                 + by_cause[ClaimCause.AUTHORITY_UNATTRIBUTED])
 
@@ -5157,6 +5171,21 @@ def _section_gaps(ledger: Ledger, composed: Mapping[str, Any], registry: Any, *,
                    f"is a {word(gap)} until it qualifies, whatever passed beside it.")
         out.append("")
         for claim in unqualified:
+            why = reason(composed[claim.id], ledger, claim, full=True,
+                         stale_reasons=stale_reasons)
+            out.append(f"- **{claim.id}** {_claim_text(claim)} — {why}")
+            if claim.note:
+                out.append(f"  - **Mechanism:** {_trunc(mechanism_body(claim), 220)}")
+        out.append("")
+
+    if low_score:
+        out.append("### Below falsifier score bar")
+        out.append("")
+        out.append(f"A passing evaluator below the project's score bar reads {word(gap)} until a "
+                   "higher-score solver covers it, physical testing confirms it, or a person "
+                   "carries it provisionally.")
+        out.append("")
+        for claim in low_score:
             why = reason(composed[claim.id], ledger, claim, full=True,
                          stale_reasons=stale_reasons)
             out.append(f"- **{claim.id}** {_claim_text(claim)} — {why}")
@@ -5724,7 +5753,8 @@ def render_markdown(ledger: Ledger, registry: Any, *, stale: bool = False,
                     milestone: Any = None, boundary: bool = False,
                     article: str = "", test_card: Sequence[str] = (),
                     amber: Sequence[str] | None = None,
-                    unseen_gates: Collection[str] = ()) -> str:
+                    unseen_gates: Collection[str] = (),
+                    gate_scores: Mapping[str, Any] | None = None) -> str:
     """The full readiness report as markdown — the project's public deliverable.
 
     Sections, in the order a sceptical reader needs them: the readiness
@@ -5791,7 +5821,8 @@ def render_markdown(ledger: Ledger, registry: Any, *, stale: bool = False,
     following the package's REPORT.md recorded on a design article no reprint
     could ever answer).
     """
-    composed = _compositions(ledger, registry, stale, stale_gates, unseen_gates)
+    composed = _compositions(ledger, registry, stale, stale_gates, unseen_gates,
+                             gate_scores=gate_scores)
     cover = _coverage(ledger, registry)
 
     name = ledger.meta.name or "(unnamed project)"
@@ -5879,7 +5910,8 @@ def render_terminal(ledger: Ledger, registry: Any, *, stale: bool = False,
                     stale_gates: Collection[str] = (),
                     params: Sequence[Any] | None = None,
                     stale_reasons: Mapping[str, str] | None = None,
-                    unseen_gates: Collection[str] = ()) -> str:
+                    unseen_gates: Collection[str] = (),
+                    gate_scores: Mapping[str, Any] | None = None) -> str:
     """The same report compressed to something an agent can hold in context.
 
     Under ~40 lines for a healthy project, which is the point: this is what
@@ -5901,7 +5933,8 @@ def render_terminal(ledger: Ledger, registry: Any, *, stale: bool = False,
     `modelio.undefended_params` over it, and says nothing about parameters
     without it (a model that does not load is `status`'s `model:` line).
     """
-    composed = _compositions(ledger, registry, stale, stale_gates, unseen_gates)
+    composed = _compositions(ledger, registry, stale, stale_gates, unseen_gates,
+                             gate_scores=gate_scores)
     lines: list[str] = []
 
     name = ledger.meta.name or "(unnamed)"
@@ -6057,7 +6090,8 @@ def write_report(root: str, ledger: Ledger, registry: Any, *,
                  model_error: str = "", params: Sequence[Any] | None = None,
                  stale_reasons: Mapping[str, str] | None = None,
                  amber: Sequence[str] | None = None,
-                 unseen_gates: Collection[str] = ()) -> str:
+                 unseen_gates: Collection[str] = (),
+                 gate_scores: Mapping[str, Any] | None = None) -> str:
     """Render the markdown report to `REPORT.md` at the project root — an output
     git ignores (P2.5b-D17, PLAN D-14) — and return its path. What slipped
     through while it was the tracked `docs/readiness.md` (S-41): it drifted from
@@ -6086,7 +6120,8 @@ def write_report(root: str, ledger: Ledger, registry: Any, *,
                                             stale_gates=stale_gates, root=root,
                                             model_error=model_error, params=params,
                                             stale_reasons=stale_reasons, amber=amber,
-                                            unseen_gates=unseen_gates))
+                                            unseen_gates=unseen_gates,
+                                            gate_scores=gate_scores))
     return path
 
 
@@ -6320,7 +6355,8 @@ def render_junit(ledger: Ledger, verdicts: Iterable[Verdict], registry: Any, *,
                  stale: bool = False, spine: str = "",
                  stale_gates: Collection[str] = (),
                  stale_reasons: Mapping[str, str] | None = None,
-                 unseen_gates: Collection[str] = (), ready_note: str = "") -> str:
+                 unseen_gates: Collection[str] = (), ready_note: str = "",
+                 gate_scores: Mapping[str, Any] | None = None) -> str:
     """This command's run as JUnit XML — never greener than its exit code.
 
     A CI system renders this file, not the exit code, so the file carries the
@@ -6368,7 +6404,8 @@ def render_junit(ledger: Ledger, verdicts: Iterable[Verdict], registry: Any, *,
     import xml.etree.ElementTree as ET        # ~6 ms; only `--junit` pays it
 
     code = int(exit_code)
-    composed = _compositions(ledger, registry, stale, stale_gates, unseen_gates)
+    composed = _compositions(ledger, registry, stale, stale_gates, unseen_gates,
+                             gate_scores=gate_scores)
     root = ET.Element("testsuites", {"name": "nopekit check"})
     props = [("spine_version", __version__), ("exit_code", str(code)),
              ("tier", str(_int_or(tier))), ("ready", "true" if ready else "false"),
@@ -6400,7 +6437,8 @@ def render_junit(ledger: Ledger, verdicts: Iterable[Verdict], registry: Any, *,
 
     cover = _coverage(ledger, registry)
     blocking = {c.id for c, _ in claim_logic.blocking(ledger, registry, stale=stale,
-                                                      stale_gates=stale_gates)}
+                                                      stale_gates=stale_gates,
+                                                      gate_scores=gate_scores)}
     for claim in ledger.claims:
         found = composed[claim.id]
         if claim.critical:

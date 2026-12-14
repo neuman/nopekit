@@ -63,6 +63,7 @@ from nopekit.models import Locator, NegativeControl, Tier, Verdict
 # compiles the bytes on disk and reuses a module only while those bytes are
 # unchanged, and needs no ``sys.path`` entry at load time or at fixture time.
 _HERE = os.path.dirname(os.path.abspath(__file__))
+_VIS = _load_path(os.path.join(_HERE, "_visuals.py"))
 
 # What the part is called once ``views/part.py`` has drawn it, and where its mesh
 # is. Shared rather than restated: the node name a locator carries is an INTERFACE
@@ -543,6 +544,10 @@ def overhang(ctx: GateContext) -> Verdict:
     m = _overhang_measure(mesh, axis, limit, ceiling_deg)
     report = _overhang_faces_file(ctx, ("fdm-overhang.txt",), mesh, mesh_path,
                                   axis, limit, m)
+    svg = _VIS.overhang_svg(
+        ctx, mesh=mesh, limit_deg=limit, allow_frac=allow, m=m,
+        passed=m["frac"] <= allow,
+    )
 
     # Pin the faces. This gate is the one place in the pack that knows a POSITION
     # rather than a part: a face centroid is a real point in the model frame, and
@@ -562,7 +567,7 @@ def overhang(ctx: GateContext) -> Verdict:
         limit=round(allow, 5), comparator="<=",
         units="area fraction",
         detail=_overhang_note(m, limit, allow, ceiling_deg),
-        evidence=[report],
+        evidence=[report, svg],
         locators=locators,
     )
 
@@ -874,15 +879,25 @@ def bridge_span(ctx: GateContext) -> Verdict:
 
     m = _bridge_measure(mesh, axis, limit, cantilever_limit, ceiling_deg)
     if m["n_sel"] == 0:
+        svg = _VIS.bridge_span_svg(
+            ctx, mesh=mesh, limit_mm=limit, cantilever_mm=cantilever_limit,
+            m={**m, "worst_span": 0.0, "worst_limit": limit, "worst_note": "no ceilings"},
+            passed=True,
+        )
         return Verdict(
             gate="fdm.bridge_span", passed=True, measured=0.0, limit=round(limit, 2), comparator="<=",
             units="mm",
             detail=f"no ceiling faces at or past {ceiling_deg:.0f} deg off the bed — "
                    f"nothing to bridge ({m['n_faces']} faces checked)",
+            evidence=[svg],
         )
 
     report = _bridge_regions_file(ctx, ("fdm-bridge-span.txt",), mesh_path, axis,
                                  limit, cantilever_limit, ceiling_deg, m)
+    svg = _VIS.bridge_span_svg(
+        ctx, mesh=mesh, limit_mm=limit, cantilever_mm=cantilever_limit,
+        m=m, passed=m["worst_ratio"] <= 1.0,
+    )
     return Verdict(
         gate="fdm.bridge_span",
         passed=m["worst_ratio"] <= 1.0,
@@ -890,7 +905,7 @@ def bridge_span(ctx: GateContext) -> Verdict:
         limit=round(m["worst_limit"], 2), comparator="<=",
         units="mm",
         detail=_bridge_note(m, limit, cantilever_limit),
-        evidence=[report],
+        evidence=[report, svg],
     )
 
 

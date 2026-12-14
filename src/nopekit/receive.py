@@ -55,15 +55,16 @@ import unicodedata
 from typing import Any, Iterable, Mapping, NamedTuple, Sequence
 from urllib.parse import urlsplit
 
-from . import derivation, modelio, packs, rounds, site, store, vcs, verdicts
+from . import coverage as coverage_logic
+from . import derivation, modelio, packs, rounds, scores, site, store, vcs, verdicts
 from .util import NopekitError, printable
 
 __all__ = [
-    "SCHEMA", "KINDS", "AGENTS", "ACTS", "TRAILER_KEYS", "ACT_ONLY_KEYS", "REQUIRED_KEYS",
+    "SCHEMA", "SCHEMAS", "SCHEMA_LATEST", "KINDS", "AGENTS", "ACTS", "TRAILER_KEYS", "ACT_ONLY_KEYS", "REQUIRED_KEYS",
     "MAX_VALUE_CHARS", "NOPE_LINE",
     "CAND_PREFIX", "DRAFT_PREFIX", "MAIN", "SPEC", "PUBLISHED", "LINE_NAME", "TRIGGER",
     "STATE_REL", "PROJECT_REL", "VERDICTS_PREFIX", "TRACE_PREFIX", "PACKS_REL", "SPEC_DIR",
-    "SPEC_ENTRIES", "NOPEKIT_KEPT", "SEALED_DIRS", "TRACE_NAME", "EVIDENCE_ADDS",
+    "SPEC_ENTRIES", "SPEC_ENTRIES_V2", "NOPEKIT_KEPT", "SEALED_DIRS", "TRACE_NAME", "EVIDENCE_ADDS",
     "ATTRIBUTES_REFUSED", "OUTPUT_PATTERNS",
     "MAX_BLOB_BYTES", "MAX_PUSH_BYTES", "MATERIALISE_MAX_FILES", "MATERIALISE_MAX_BYTES",
     "WALK_LIMIT", "PREVIOUS_CLAIMING_LIMIT", "BATCH", "MAX_JSON_DEPTH", "EMPTY_TREE",
@@ -77,10 +78,14 @@ __all__ = [
 # --------------------------------------------------------------------------- #
 # the trailer schema
 # --------------------------------------------------------------------------- #
-#: The ``Nope-Schema`` this nopekit reads. Schema-1 rules are frozen: a stricter
-#: rule is ``Nope-Schema: 2``, because a new line re-validates its whole chain
-#: and a rule that moved would refuse history that landed honestly.
+#: The ``Nope-Schema`` versions this nopekit reads. Schema-1 rules are frozen
+#: so historical lines stay valid; Schema-2 folds ``gates/``, ``selftest/``,
+#: and ``coverage/`` into the spec tree and enforces per-claim ladder coverage
+#: records (E45).
 SCHEMA = 1
+SCHEMA_LATEST = 2
+SCHEMAS: tuple[int, ...] = (1, 2)
+PACKS_SCHEMA = 1
 #: The kinds a ``Nope-Kind`` may name. ``candidate`` and ``evidence`` are the
 #: claiming commits a push carries; ``act`` is known so that an act arriving by
 #: push is refused by name (E19), never read as an unknown kind.
@@ -153,14 +158,16 @@ VERDICTS_PREFIX = f"{store.NOPEKIT_DIR}/{store.VERDICTS_NAME}/"
 TRACE_PREFIX = f"{store.NOPEKIT_DIR}/{derivation.TRACE_DIR}/"
 PACKS_REL = "spec/packs.json"
 SPEC_DIR = "spec/"
-#: The spec tree's entries beside ``packs.json``: the record directories that
-#: are the contract. ``gates/`` and ``selftest/`` are NOT in it in milestone 0
-#: (the limits say so): folding them in is a one-constant change.
+#: The spec tree's entries beside ``packs.json``: Schema 1 keeps the frozen
+#: three record directories; Schema 2 folds ``gates/``, ``selftest/``, and
+#: ``coverage/`` into the spec tree so rewriting project falsifiers moves the
+#: spec hash.
 SPEC_ENTRIES = ("claims", "requirements", "milestones")
+SPEC_ENTRIES_V2 = ("claims", "requirements", "milestones", "gates", "selftest", "coverage")
 #: The closed list under ``.nopekit/``. ``.nopekit/packs/`` is not in it on
 #: purpose: a pack committed there would shadow a bundled pack by name, and the
 #: spec pins packs by repository and commit instead.
-NOPEKIT_KEPT = (store.PROJECT_NAME, ".gitignore", rounds.ROUND_NAME,
+NOPEKIT_KEPT = (store.PROJECT_NAME, ".gitignore", rounds.ROUND_NAME, scores.SCORES_FILE,
                 f"{store.VERDICTS_NAME}/", f"{derivation.TRACE_DIR}/")
 #: The record kinds E33 holds append-only: `store.SEALED_KINDS` (the kinds
 #: `store.append_sealed` alone writes) and ``results``, which `store` keeps out
@@ -349,11 +356,11 @@ RULES: tuple[Rule, ...] = (
     Rule("E16", "commit", "a Nope- line git does not read as a trailer",
          "E16 {sha12}: \"{line}\" sits outside the trailer block, where git reads it as "
          "prose; put every Nope- line in the last paragraph with nothing else in it"),
-    Rule("E17", "commit", "Nope-Schema missing, not 1, or newer",
+    Rule("E17", "commit", "Nope-Schema missing, unsupported, or newer",
          "E17 {sha12}: Nope-Schema is missing; a commit that claims a kind carries "
-         "Nope-Schema: 1 / E17 {sha12}: Nope-Schema: {n} is newer than this server reads "
-         "(1); push with Nope-Schema: 1 / E17 {sha12}: Nope-Schema: \"{value}\" is not 1; a "
-         "commit that claims a kind carries Nope-Schema: 1"),
+         "Nope-Schema: 1 or 2 / E17 {sha12}: Nope-Schema: {n} is newer than this server reads "
+         "(2); push with Nope-Schema: 1 or 2 / E17 {sha12}: Nope-Schema: \"{value}\" is not 1 "
+         "or 2; a commit that claims a kind carries Nope-Schema: 1 or 2"),
     Rule("E18", "commit", "Nope-Kind missing beside Nope- keys, or not a kind",
          "E18 {sha12}: {key} without Nope-Kind; a commit that claims nothing carries no "
          "Nope- trailer, one that claims carries Nope-Kind: candidate or evidence / "
@@ -466,6 +473,14 @@ RULES: tuple[Rule, ...] = (
     Rule("E44", "claiming diff", "a round counter not above the previous claiming commit's",
          f"E44 {{sha12}} ({{kind}} {{name}}): {STATE_REL} says round {{n}}, not above the "
          "previous candidate's {m}; run nopekit round and commit what it writes"),
+    Rule("E45", "candidate", "missing or invalid 4-step coverage record for a from-scratch falsifier (Schema 2)",
+         "E45 {sha12} (candidate {name}): {claim} is covered only by project-local evaluator(s) "
+         "with no valid coverage/{claim}.json; walk the 4-step ladder and run nopekit coverage "
+         "record {claim}"),
+    Rule("E46", "candidate", "project-local falsifier missing verdict-bound visualization (Schema 2)",
+         "E46 {sha12} (candidate {name}): {claim} is covered by project-local falsifier(s) "
+         "with no verdict-bound visualization; emit a PNG/SVG in ctx.out_dir evidence or "
+         "bind @viewgen(evidence_of='<gate>')"),
 )
 
 NOTES: tuple[Rule, ...] = (
@@ -482,6 +497,9 @@ NOTES: tuple[Rule, ...] = (
          "N04 {sha12} ({kind} {name}): .nopekit/verdicts/{gate}/ holds two outcomes at rho "
          "{rho12}; the resolver reads that as an error and the page shows the "
          "contradiction, not either outcome"),
+    Rule("N05", "claiming diff", "",
+         "N05 {sha12} ({kind} {name}): {path} ({gate}) is a project-local check that read "
+         "ctx.params only with no files or external tools (possible model-arithmetic circularity)"),
 )
 
 
@@ -703,15 +721,15 @@ def tree_id(entries: Iterable[tuple[str, str, str]], algo: str) -> str:
 
 
 def _spec_tree(top: Sequence[vcs.TreeEntry], listing: Sequence[vcs.TreeEntry],
-               algo: str) -> tuple[str | None, list[str]]:
+               algo: str, *, schema: int = 1) -> tuple[str | None, list[str]]:
     """The spec tree's id from a commit's top-level entries and its listing:
-    ``claims``, ``requirements``, ``milestones`` (each a tree, omitted when
-    absent) and ``spec/packs.json``'s blob as ``packs.json``; ``(None, [E34
-    tails])`` when ``spec/`` is out of shape."""
+    Schema 1 includes ``claims``, ``requirements``, ``milestones``; Schema 2
+    folds ``gates``, ``selftest``, and ``coverage`` into the spec tree too."""
     problems: list[str] = []
     entries: list[tuple[str, str, str]] = []
+    wanted_dirs = SPEC_ENTRIES_V2 if schema >= 2 else SPEC_ENTRIES
     for entry in top:
-        if entry.path in SPEC_ENTRIES and entry.type == "tree":
+        if entry.path in wanted_dirs and entry.type == "tree":
             entries.append((entry.mode, entry.path, entry.oid))
     packs_blob = None
     for entry in listing:
@@ -831,8 +849,8 @@ def packs_problems(raw: bytes) -> tuple[list[str], dict[str, dict[str, str]]]:
             problems.append(f'"{key}" is missing; the file is {{"schema": 1, "packs": {{}}}} '
                             f'with a pin per pack')
     schema = data.get("schema")
-    if "schema" in data and (isinstance(schema, bool) or schema != SCHEMA):
-        problems.append(f"schema must be {SCHEMA}, not {schema!r}")
+    if "schema" in data and (isinstance(schema, bool) or schema != PACKS_SCHEMA):
+        problems.append(f"schema must be {PACKS_SCHEMA}, not {schema!r}")
     found = data.get("packs")
     pins: dict[str, dict[str, str]] = {}
     if "packs" in data and not isinstance(found, dict):
@@ -989,21 +1007,22 @@ def trailer_problems(sha: str, message: bytes,
     if "Nope-Schema" not in trailers:
         if "nope-schema" not in variants:
             refusals.append(Refusal("E17", sha12, "Nope-Schema is missing; a commit that "
-                                                  "claims a kind carries Nope-Schema: 1"))
+                                                  "claims a kind carries Nope-Schema: 1 or 2"))
     else:
         said = trailers["Nope-Schema"]
         # ASCII digits only, then the exact spelling: ``str.isdigit`` is true of
         # ``²`` (``int`` raises) and of ``١`` (``int`` reads 1) — review of
         # milestone 0, one crash and one acceptance from the same test.
-        newer = _ASCII_DIGITS.match(said) is not None and int(said) > SCHEMA
+        valid_strings = tuple(str(v) for v in SCHEMAS)
+        newer = _ASCII_DIGITS.match(said) is not None and int(said) > SCHEMA_LATEST
         if newer:
             refusals.append(Refusal("E17", sha12, f"Nope-Schema: {said} is newer than this "
-                                                  f"server reads ({SCHEMA}); push with "
-                                                  f"Nope-Schema: {SCHEMA}"))
-        elif said != str(SCHEMA):
-            refusals.append(Refusal("E17", sha12, f"Nope-Schema: \"{said}\" is not {SCHEMA}; a "
+                                                  f"server reads ({SCHEMA_LATEST}); push with "
+                                                  f"Nope-Schema: 1 or 2"))
+        elif said not in valid_strings:
+            refusals.append(Refusal("E17", sha12, f"Nope-Schema: \"{said}\" is not 1 or 2; a "
                                                   f"commit that claims a kind carries "
-                                                  f"Nope-Schema: {SCHEMA}"))
+                                                  f"Nope-Schema: 1 or 2"))
 
     # E18, E19: the kind.
     kind = ""
@@ -1231,8 +1250,8 @@ def _materialise_set(listing: Sequence[vcs.TreeEntry]) -> list[vcs.TreeEntry]:
             chosen.append(entry)
         elif path.startswith((VERDICTS_PREFIX, TRACE_PREFIX)):
             chosen.append(entry)
-        elif (len(parts) == 2 and parts[0] in store.RECORD_DIRS and parts[1].endswith(".json")
-              and not parts[1].startswith(".")):
+        elif (len(parts) == 2 and parts[0] in (*store.RECORD_DIRS, coverage_logic.COVERAGE_DIR)
+              and parts[1].endswith(".json") and not parts[1].startswith(".")):
             chosen.append(entry)
     return chosen
 
@@ -1304,6 +1323,166 @@ def _sealed_lists(found: Any) -> dict[str, list]:
     return {}
 
 
+def _coverage_problems(tmp: str, ledger: Any, listing: Sequence[vcs.TreeEntry]) -> list[str]:
+    """E45 (Schema 2): every measurable claim covered only by project-local
+    evaluators carries a valid ``coverage/<claim>.json`` recording the 4-step
+    falsifier escalation ladder. Pure inspection of committed JSON — executes
+    no user Python."""
+    from .models import ClaimKind
+    problems: list[str] = []
+    valid_records: set[str] = set()
+    cov_dir = os.path.join(tmp, coverage_logic.COVERAGE_DIR)
+    if os.path.isdir(cov_dir):
+        for name in sorted(os.listdir(cov_dir)):
+            if not name.endswith(".json"):
+                problems.append(
+                    f"E45 {coverage_logic.COVERAGE_DIR}/{name}: only <claim-id>.json files "
+                    f"belong under {coverage_logic.COVERAGE_DIR}/"
+                )
+                continue
+            stem = name[:-5]
+            try:
+                rec = coverage_logic.read_record(os.path.join(cov_dir, name))
+            except NopekitError as exc:
+                problems.append(f"E45 {exc}")
+                continue
+            errs = coverage_logic.validate_record(rec, claim_id=stem)
+            if errs:
+                for err in errs:
+                    problems.append(f"E45 {err}")
+            else:
+                valid_records.add(stem)
+
+    # Map each gate -> (pack, set of claim ids/tags) from committed verdicts
+    verdicts_dir = os.path.join(tmp, store.NOPEKIT_DIR, store.VERDICTS_NAME)
+    gate_pack: dict[str, str] = {}
+    gate_targets: dict[str, set[str]] = {}
+    if os.path.isdir(verdicts_dir):
+        for gate in sorted(os.listdir(verdicts_dir)):
+            gdir = os.path.join(verdicts_dir, gate)
+            if not os.path.isdir(gdir):
+                continue
+            for fname in sorted(os.listdir(gdir)):
+                if not verdicts._ENTRY_NAME.match(fname):
+                    continue
+                entry, _why = verdicts._load_entry(os.path.join(gdir, fname), gate)
+                if entry is None:
+                    continue
+                vdict = entry.verdict if isinstance(entry.verdict, Mapping) else {}
+                pk = str(vdict.get("pack") or "")
+                gate_pack[gate] = pk
+                targets = gate_targets.setdefault(gate, set())
+                for target in vdict.get("claims") or ():
+                    if isinstance(target, str) and target:
+                        targets.add(target)
+
+    has_project_gates = any(
+        e.path.startswith("gates/") and e.path.endswith(".py") for e in listing
+    )
+    for claim in getattr(ledger, "claims", None) or ():
+        if getattr(claim, "kind", None) != ClaimKind.MEASURABLE:
+            continue
+        cid = claim.id
+        keys = {cid} | {str(t) for t in (getattr(claim, "tags", None) or ()) if t}
+        has_pack = False
+        locals_here: set[str] = set()
+        for gate, targets in gate_targets.items():
+            if targets & keys:
+                if gate_pack.get(gate):
+                    has_pack = True
+                else:
+                    locals_here.add(gate)
+        if not has_pack and not locals_here and has_project_gates and getattr(claim, "gates", None):
+            for gid in claim.gates:
+                if gate_pack.get(gid):
+                    has_pack = True
+                else:
+                    locals_here.add(gid)
+        if not has_pack and locals_here and cid not in valid_records:
+            problems.append(
+                f"E45 {cid} is covered only by project-local evaluator(s) "
+                f"({', '.join(sorted(locals_here))}) with no valid coverage/{cid}.json; "
+                f"walk the 4-step ladder and run nopekit coverage record {cid}"
+            )
+    return problems
+
+
+VISUAL_EXTS: tuple[str, ...] = (".png", ".svg", ".jpg", ".jpeg", ".webp", ".glb", ".gltf")
+
+
+def _visual_problems(tmp: str, ledger: Any, listing: Sequence[vcs.TreeEntry]) -> list[str]:
+    """E46 (Schema 2): every measurable claim covered by a ran project-local
+    falsifier carries at least one verdict-bound visualization — either a bound
+    figure sidecar under ``site/assets/figures/<gate>/<entry>/*.view.json``
+    (``@viewgen(evidence_of='<gate>')``) or a direct visual evidence file
+    emitted in ``ctx.out_dir`` and cited in that gate's verdict ``evidence``
+    (and published under ``site/assets/evidence/<gate>/<entry>/`` when a site
+    is committed). Pure inspection of committed blobs — executes no user Python."""
+    from .models import ClaimKind
+    problems: list[str] = []
+    committed_paths = {e.path for e in listing}
+    has_site = "site/data/page.json" in committed_paths
+    verdicts_dir = os.path.join(tmp, store.NOPEKIT_DIR, store.VERDICTS_NAME)
+    if not os.path.isdir(verdicts_dir):
+        return problems
+
+    gate_pack: dict[str, str] = {}
+    gate_targets: dict[str, set[str]] = {}
+    gate_has_visual: set[str] = set()
+
+    for gate in sorted(os.listdir(verdicts_dir)):
+        gdir = os.path.join(verdicts_dir, gate)
+        if not os.path.isdir(gdir):
+            continue
+        for fname in sorted(os.listdir(gdir)):
+            if not verdicts._ENTRY_NAME.match(fname):
+                continue
+            entry, _why = verdicts._load_entry(os.path.join(gdir, fname), gate)
+            if entry is None:
+                continue
+            vdict = entry.verdict if isinstance(entry.verdict, Mapping) else {}
+            if vdict.get("skipped") or vdict.get("error") or not isinstance(vdict.get("passed"), bool):
+                continue
+            entry_name = fname[:-5]
+            gate_pack[gate] = str(vdict.get("pack") or "")
+            targets = gate_targets.setdefault(gate, set())
+            for target in vdict.get("claims") or ():
+                if isinstance(target, str) and target:
+                    targets.add(target)
+            fig_prefix = f"site/assets/figures/{gate}/{entry_name}/"
+            if any(p.startswith(fig_prefix) and p.endswith(".view.json") for p in committed_paths):
+                gate_has_visual.add(gate)
+                continue
+            ev_items = [str(item) for item in (vdict.get("evidence") or ()) if isinstance(item, str)]
+            has_ev_visual = any(item.lower().endswith(VISUAL_EXTS) for item in ev_items)
+            if has_ev_visual:
+                if not has_site:
+                    gate_has_visual.add(gate)
+                else:
+                    ev_prefix = f"site/assets/evidence/{gate}/{entry_name}/"
+                    if any(p.startswith(ev_prefix) and p.lower().endswith(VISUAL_EXTS)
+                           for p in committed_paths):
+                        gate_has_visual.add(gate)
+
+    for claim in getattr(ledger, "claims", None) or ():
+        if getattr(claim, "kind", None) != ClaimKind.MEASURABLE:
+            continue
+        cid = claim.id
+        keys = {cid} | {str(t) for t in (getattr(claim, "tags", None) or ()) if t}
+        covering: set[str] = set()
+        for gate, targets in gate_targets.items():
+            if targets & keys:
+                covering.add(gate)
+        locals_here = {g for g in covering if not gate_pack.get(g)}
+        if locals_here and not (covering & gate_has_visual):
+            problems.append(
+                f"E46 {cid} is covered by project-local falsifier(s) "
+                f"({', '.join(sorted(locals_here))}) with no verdict-bound visualization; "
+                f"emit a PNG/SVG in ctx.out_dir evidence or bind @viewgen(evidence_of='<gate>')"
+            )
+    return problems
+
+
 def sealed_problems(kind: str, before: Any, after: Any) -> list[str]:
     """E33 for one sealed record (``results``, ``exports``, ``preferences``):
     ``before`` and ``after`` as `store.read_record` returns them (the previous
@@ -1328,7 +1507,8 @@ def _blob_sha256(data: bytes) -> str:
 
 
 def entry_problems(tmp: str, added: Sequence[str], *, ledger: Any = None,
-                   listing: Sequence[vcs.TreeEntry] = (), hashes: Mapping[str, str] | None = None
+                   listing: Sequence[vcs.TreeEntry] = (), hashes: Mapping[str, str] | None = None,
+                   schema: int = 1
                    ) -> tuple[list[str], list[str]]:
     """``(refusals, notes)`` for the entries and trace files a claiming commit
     ``added`` (root-relative paths, materialised under ``tmp``): E38 when the
@@ -1413,6 +1593,17 @@ def entry_problems(tmp: str, added: Sequence[str], *, ledger: Any = None,
                 notes.append(f"N04 {VERDICTS_PREFIX}{gate}/ holds two outcomes at rho "
                              f"{rho16[:12]}; the resolver reads that as an error and the page "
                              f"shows the contradiction, not either outcome")
+            vdict = entry.verdict if isinstance(entry.verdict, Mapping) else {}
+            if (schema >= 2
+                    and not vdict.get("pack")
+                    and isinstance(reads, Mapping)
+                    and not (reads.get("files") or {})
+                    and not (reads.get("subprocesses") or [])
+                    and bool(reads.get("params"))):
+                notes.append(
+                    f"N05 {path} ({gate}) is a project-local check that read ctx.params only "
+                    f"with no files or external tools (possible model-arithmetic circularity)"
+                )
         for table in file_reads:
             if not isinstance(table, Mapping):
                 continue
@@ -2004,10 +2195,16 @@ def _judge_claiming(push: _Push, commit: Commit, trailers: dict[str, str],
                 continue   # E32 said why; the previous blob landed under no depth scan
             problems += sealed_problems(label, before, after)
 
-        # E34, E35, N01: the spec (a candidate's).
+        # E34, E35, E45, N01: the spec (a candidate's).
+        commit_schema = int(trailers.get("Nope-Schema", "1")) if (
+            _ASCII_DIGITS.match(trailers.get("Nope-Schema", ""))
+        ) else 1
         if kind == "candidate":
-            spec_id, spec_words = _spec_tree(top, listing, push.algo)
+            spec_id, spec_words = _spec_tree(top, listing, push.algo, schema=commit_schema)
             problems += [f"E34 {words}" for words in spec_words]
+            if commit_schema >= 2 and ledger is not None:
+                problems += _coverage_problems(tmp, ledger, listing)
+                problems += _visual_problems(tmp, ledger, listing)
             if spec_id and PACKS_REL in paths:
                 with open(os.path.join(tmp, *PACKS_REL.split("/")), "rb") as fh:
                     pin_words, pins = packs_problems(fh.read())
@@ -2038,7 +2235,7 @@ def _judge_claiming(push: _Push, commit: Commit, trailers: dict[str, str],
         added = [c.path for c in changes if c.status == "A" and c.path.startswith(EVIDENCE_ADDS)]
         hashes = _hashes_for(push, listing, tmp, added)
         found_entries, entry_notes = entry_problems(tmp, added, ledger=ledger, listing=listing,
-                                                    hashes=hashes)
+                                                    hashes=hashes, schema=commit_schema)
         problems += found_entries
         noted += entry_notes
 

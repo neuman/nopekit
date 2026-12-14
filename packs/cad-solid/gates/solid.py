@@ -43,6 +43,9 @@ if _PACK_DIR not in sys.path:
     sys.path.insert(0, _PACK_DIR)
 
 import cad_solid_parts as PARTS  # noqa: E402
+from nopekit.modelio import load_path as _load_path  # noqa: E402
+
+_VIS = _load_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "_visuals.py"))
 
 
 # --------------------------------------------------------------------------- #
@@ -485,6 +488,7 @@ def bounding(ctx: GateContext) -> Verdict:
         parts.append(f"com not checked ({COM_KEYS[0]}/{COM_TARGET_KEYS[0]}/"
                      f"{COM_TOL_KEYS[0]} absent)")
 
+    svg = _VIS.bounding_svg(ctx, bbox=bbox, limit=limit, worst=worst, passed=worst <= 1.0)
     return Verdict(
         gate="cad.bounding",
         passed=worst <= 1.0,
@@ -492,6 +496,7 @@ def bounding(ctx: GateContext) -> Verdict:
         limit=1.0, comparator="<=",
         units="utilisation",
         detail="; ".join(parts),
+        evidence=[svg],
     )
 
 
@@ -545,7 +550,21 @@ def watertight(ctx: GateContext) -> Verdict:
         })
 
     worst = max(rows, key=lambda r: r["open_edges"] + r["nonmanifold_edges"])
-    evidence = [_write(ctx, "watertight.json", rows)] if total else []
+    total_faces = sum(r["faces"] for r in rows)
+    total_open = sum(r["open_edges"] for r in rows)
+    total_nm = sum(r["nonmanifold_edges"] for r in rows)
+    svg = _VIS.mesh_scorecard_svg(
+        ctx, filename="cad-watertight.svg", gate_id="cad.watertight",
+        heading="Manifold & watertight edge check",
+        subtitle=f"{len(rows)} part(s), {total_faces:,} faces inspected",
+        metrics=(
+            ("Faces checked", f"{total_faces:,}", True),
+            ("Open edges", str(total_open), total_open == 0),
+            ("Non-manifold", str(total_nm), total_nm == 0),
+        ),
+        passed=total == 0,
+    )
+    evidence = ([_write(ctx, "watertight.json", rows)] if total else []) + [svg]
 
     # Locate the parts that are actually open, worst first, and nothing else. The
     # gate knows WHICH PART leaks and does not know where on it the hole is — the
@@ -638,7 +657,20 @@ def is_volume(ctx: GateContext) -> Verdict:
                      "why": ", ".join(reasons) or "ok"})
 
     first_bad = next((r for r in rows if not r["is_volume"]), None)
-    evidence = [_write(ctx, "is_volume.json", rows)] if bad else []
+    total_vol = sum(r["volume_mm3"] for r in rows)
+    svg = _VIS.mesh_scorecard_svg(
+        ctx, filename="cad-is-volume.svg", gate_id="cad.is_volume",
+        heading="Enclosed solid volume check",
+        subtitle=f"{len(rows)} part(s) checked for closed consistent winding",
+        metrics=(
+            ("Parts valid", f"{len(rows) - bad}/{len(rows)}", bad == 0),
+            ("Volume (cm³)", f"{total_vol / 1000.0:.1f}", total_vol > 0),
+            ("Winding", "OK" if all(r["winding_consistent"] for r in rows) else "BAD",
+             all(r["winding_consistent"] for r in rows)),
+        ),
+        passed=bad == 0,
+    )
+    evidence = ([_write(ctx, "is_volume.json", rows)] if bad else []) + [svg]
     detail = f"{bad} of {len(rows)} part(s) are not volumes, limit 0"
     if first_bad:
         detail += f" — {first_bad['part']}: {first_bad['why']}"
@@ -775,7 +807,21 @@ def degenerate_faces(ctx: GateContext) -> Verdict:
                      "passes": passes, "faces": int(len(mesh.faces))})
 
     worst = max(rows, key=lambda r: r["welded_vertices"] + r["dropped_faces"])
-    evidence = [_write(ctx, "degenerate_faces.json", rows)] if total else []
+    total_welds = sum(r["welded_vertices"] for r in rows)
+    total_drops = sum(r["dropped_faces"] for r in rows)
+    total_faces = sum(r["faces"] for r in rows)
+    svg = _VIS.mesh_scorecard_svg(
+        ctx, filename="cad-degenerate-faces.svg", gate_id="cad.degenerate_faces",
+        heading="Mesh cleanliness & degenerate faces",
+        subtitle=f"{len(rows)} part(s), {total_faces:,} faces checked",
+        metrics=(
+            ("Faces checked", f"{total_faces:,}", True),
+            ("Dup. vertices", str(total_welds), total_welds == 0),
+            ("Zero-area faces", str(total_drops), total_drops == 0),
+        ),
+        passed=total == 0,
+    )
+    evidence = ([_write(ctx, "degenerate_faces.json", rows)] if total else []) + [svg]
 
     # Worst part first, and the label says which of the two repairs it needs: a
     # part that only needs welding has a duplicated vertex (a tessellator bug), a
@@ -1010,6 +1056,7 @@ def wall_thickness(ctx: GateContext) -> Verdict:
                 f"budget of zero would measure nothing and report a pass",
             )
     rows = []
+    all_distances: list[float] = []
     worst_value = math.inf
     worst_part = ""
     worst_point: list[float] = []
@@ -1060,6 +1107,7 @@ def wall_thickness(ctx: GateContext) -> Verdict:
                 f"measured nothing",
             )
         distances = travel[real] + eps
+        all_distances.extend(float(d) for d in distances)
         hit_rows = np.asarray(index_ray)[real]
         local_min = float(distances.min())
         where = origins[hit_rows[int(distances.argmin())]]
@@ -1071,9 +1119,14 @@ def wall_thickness(ctx: GateContext) -> Verdict:
             worst_part = name
             worst_point = [round(float(c), 3) for c in where]
 
-    evidence = [_write(ctx, "wall_thickness.json", rows)]
     sampled = sum(r["hits"] for r in rows)
     cast = sum(r["rays"] for r in rows)
+    svg = _VIS.wall_thickness_svg(
+        ctx, distances=all_distances, limit=limit, worst_value=worst_value,
+        worst_part=worst_part, worst_point=worst_point, sampled=sampled, cast=cast,
+        passed=worst_value >= limit,
+    )
+    evidence = [_write(ctx, "wall_thickness.json", rows), svg]
 
     # The one gate in this pack that knows a POINT rather than a part: the thin
     # spot is where a ray started, in the same model coordinates the assembly GLB

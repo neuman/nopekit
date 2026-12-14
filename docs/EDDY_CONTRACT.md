@@ -373,7 +373,7 @@ candidate.
 | E14 | commit | a key spelled in another case | `E14 {sha12}: {key} is spelled {Key}; trailer keys are spelled exactly` |
 | E15 | commit | a key given twice | `E15 {sha12}: {key} is given twice; give each trailer once` |
 | E16 | commit | a Nope- line git does not read as a trailer | `E16 {sha12}: "{line}" sits outside the trailer block, where git reads it as prose; put every Nope- line in the last paragraph with nothing else in it` |
-| E17 | commit | Nope-Schema missing, not 1, or newer | `E17 {sha12}: Nope-Schema is missing; a commit that claims a kind carries Nope-Schema: 1` / `E17 {sha12}: Nope-Schema: {n} is newer than this server reads (1); push with Nope-Schema: 1` / `E17 {sha12}: Nope-Schema: "{value}" is not 1; a commit that claims a kind carries Nope-Schema: 1` |
+| E17 | commit | Nope-Schema missing, unsupported, or newer | `E17 {sha12}: Nope-Schema is missing; a commit that claims a kind carries Nope-Schema: 1 or 2` / `E17 {sha12}: Nope-Schema: {n} is newer than this server reads (2); push with Nope-Schema: 1 or 2` / `E17 {sha12}: Nope-Schema: "{value}" is not 1 or 2; a commit that claims a kind carries Nope-Schema: 1 or 2` |
 | E18 | commit | Nope-Kind missing beside Nope- keys, or not a kind | `E18 {sha12}: {key} without Nope-Kind; a commit that claims nothing carries no Nope- trailer, one that claims carries Nope-Kind: candidate or evidence` / `E18 {sha12}: Nope-Kind: "{value}" is not one of candidate, evidence, act` |
 | E19 | commit | an act in a push | `E19 {sha12}: Nope-Kind: act is never pushed; an act is recorded by Eddy on a signed-in person's click` |
 | E20 | claiming | a required key missing | `E20 {sha12} (candidate): {key} is missing; a candidate commit carries Nope-Schema, Nope-Kind, Nope-Name, Nope-Agent, Nope-Model` / `E20 {sha12} (evidence): {key} is missing; an evidence commit carries Nope-Schema, Nope-Kind, Nope-Agent, Nope-Model` |
@@ -384,7 +384,7 @@ candidate.
 | E25 | claiming tree | a symlink or gitlink | `E25 {sha12} ({kind} {name}): {path} is a symbolic link; a tree Eddy reads holds files and directories only` / `… {path} is a gitlink (a nested repository); vendor its files or leave them out` |
 | E26 | claiming tree | a collision or a forbidden path part | `E26 {sha12} ({kind} {name}): {a} and {b} differ only in case; one file on a case-insensitive checkout — rename one` / `… differ only in Unicode normalisation; rename one` / `… {path} has a path part that is .git, ., .. or empty, or a control byte; rename it` |
 | E27 | claiming tree | an attribute that makes a checkout differ | `E27 {sha12} ({kind} {name}): {file} sets {attr} on {pattern}; a checkout must be the tree — export-ignore, export-subst, filter, ident, eol=crlf and working-tree-encoding are refused` |
-| E28 | claiming tree | an ignored output, or a path under .nopekit/ nopekit does not keep | `E28 {sha12} ({kind} {name}): {path} is an output nopekit ignores; committed, it would be read as truth on every clone — take it out of the commit` / `… {path} is not a path nopekit keeps under .nopekit/ (project.json, .gitignore, round.json, verdicts/, trace/); pin a pack in spec/packs.json instead of committing it` |
+| E28 | claiming tree | an ignored output, or a path under .nopekit/ nopekit does not keep | `E28 {sha12} ({kind} {name}): {path} is an output nopekit ignores; committed, it would be read as truth on every clone — take it out of the commit` / `… {path} is not a path nopekit keeps under .nopekit/ (project.json, .gitignore, round.json, scores.json, verdicts/, trace/); pin a pack in spec/packs.json instead of committing it` |
 | E29 | claiming tree | a path under verdicts/ or trace/ that is not an entry name | `E29 {sha12} ({kind} {name}): {path} is not a verdict entry name (<gate>/<16 hex>-<8 hex>.json or <gate>/control-<16 hex>-<8 hex>.json); take it out` / `… is not a trace file name (<16 hex>.json or <16 hex>.amber.<16 hex>.json); take it out` / `… {gate}: {verdicts._check_gate_id's words}` |
 | E30 | claiming tree | more than the hook may read | `E30 {sha12} ({kind} {name}): {n} files under the records, .nopekit/verdicts/ and .nopekit/trace/, over the 20000 one tree may ask the hook to read; start a new line from a slimmer candidate` / `… {size} MiB …, over the 50 MiB …` |
 | E31 | claiming tree | not a nopekit project | `E31 {sha12} ({kind} {name}): not a nopekit project (.nopekit/project.json is missing); run nopekit init and commit what it writes` |
@@ -401,6 +401,8 @@ candidate.
 | E42 | claiming tree | a state file computed from other records or verdicts | `E42 {sha12} ({kind} {name}): .nopekit/round.json was computed from other records (computed_from.records {a12}, this tree's records digest {b12}); run nopekit round and commit it` / `… from another verdict cache (computed_from.verdicts …)` |
 | E43 | claiming tree | a state file not in rendered form | `E43 {sha12} ({kind} {name}): .nopekit/round.json is not the bytes nopekit round renders (indent, key order or newline differ); run nopekit round and commit what it writes` |
 | E44 | claiming diff | a round counter not above the previous claiming commit's | `E44 {sha12} ({kind} {name}): .nopekit/round.json says round {n}, not above the previous candidate's {m}; run nopekit round and commit what it writes` |
+| E45 | candidate | missing or invalid 4-step coverage record for a from-scratch falsifier (Schema 2) | `E45 {sha12} (candidate {name}): {claim} is covered only by project-local evaluator(s) with no valid coverage/{claim}.json; walk the 4-step ladder and run nopekit coverage record {claim}` |
+| E46 | candidate | project-local falsifier missing verdict-bound visualization (Schema 2) | `E46 {sha12} (candidate {name}): {claim} is covered by project-local falsifier(s) with no verdict-bound visualization; emit a PNG/SVG in ctx.out_dir evidence or bind @viewgen(evidence_of='<gate>')` |
 
 Notes (printed, never a refusal, exit code unmoved):
 
@@ -410,6 +412,7 @@ Notes (printed, never a refusal, exit code unmoved):
 | N02 | `N02 {sha12} ({kind} {name}): {n} added entries were written under another spine ({spine12}); they read Stale under this nopekit` |
 | N03 | `N03 {sha12} ({kind} {name}): {path} read {what} at {a12}; this tree holds {b12}, so it arrives Stale` |
 | N04 | `N04 {sha12} ({kind} {name}): .nopekit/verdicts/{gate}/ holds two outcomes at rho {rho12}; the resolver reads that as an error and the page shows the contradiction, not either outcome` |
+| N05 | `N05 {sha12} ({kind} {name}): {path} ({gate}) is a project-local check that read ctx.params only with no files or external tools (possible model-arithmetic circularity)` |
 
 The `where` of a printed line is `cand/<name>` for a ref-level rule, `push` for the
 object scan, `<sha12>` for a commit before its kind is known, and

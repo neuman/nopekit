@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "gate": "bracket.bearing",
-  "rho": "64356314d8dea5c00ce065c3d6b44aed23ce19d9edfa97fd230abce9e07e4ebd",
+  "rho": "aa054d438160fa2819a7f584f153745c6cacac3280a783d5da702e43a1287876",
   "code": {
     "digest": "9099f9aa45b57a7fe1e27132311a2c1259955446903d64eb7c0297d602a7f321",
     "files": [
@@ -9,7 +9,7 @@
     ],
     "fallback": ""
   },
-  "spine": "b9c5046a0430346c084cc073ce23a13dab1788c34c118bdc75b3a3aabc9cee29",
+  "spine": "8b256a84b2a662115bb0d62c19bc60ec0ff4e37927e87d9df73eaac24a2a8f74",
   "reads": {
     "params": [
       [
@@ -67,5 +67,17 @@
     "tier": 0,
     "pack": ""
   },
-  "digest": "700f7be16dbea74b6adc43a6c17bed0cfecdc287c9b32cf849d98487eb1b0e4b"
+  "score": {
+    "score": 20,
+    "prior": 20,
+    "source": "from-scratch",
+    "builds": 0,
+    "confirmations": 0,
+    "contradictions": 0,
+    "false_alarms": 0,
+    "prior_builds": 0,
+    "prior_contradictions": 0,
+    "code_digest": "9099f9aa45b57a7fe1e27132311a2c1259955446903d64eb7c0297d602a7f321"
+  },
+  "digest": "5a02267b85fe5bc81032adf7c14b61584ee6597f876dccd7e63b5fb99cb3b4c0"
 }

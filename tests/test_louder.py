@@ -1146,6 +1146,13 @@ NOT_A_STATUS_RENDERER: dict[tuple[str, ...], str] = {
     ("packs", "add"): "opts a project into a pack",
     # Architecture phase 6 (SPEC 37).
     ("packs", "skills"): "prints the live packs' PACK.md and skill files; reads no verdict",
+    # Empirical falsifier scoring, 4-step coverage ladder, and viewer-agnostic candidate marks.
+    ("coverage", "record"): "records a claim's 4-step falsifier ladder search; reads no verdict",
+    ("coverage", "list"): "lists recorded coverage/<claim>.json files; reads no verdict",
+    ("coverage", "check"): "checks that local falsifiers have coverage records; prints no claim status",
+    ("interview", "draft"): "drafts a post-manufacture physical interview bundle; reads no verdict",
+    ("interview", "confirm"): "seals physical outcomes and updates scores in a person's shell",
+    ("mark",): "records a candidate mark in candidates/marks.json; reads no verdict",
     ("model",): "prints the model's projection",
     # Architecture phase 3b: the trace prints what moved and amber's flips by
     # claim id, never a status word; amber is a display token beside Checked.

@@ -343,6 +343,123 @@ _LIVE_IGNORE = (
     "assets/live/\n"
 )
 
+#: Viewer-agnostic visual boxes under ``site/boxes/<id>/box.json``. Baked into
+#: ``site/data/page.json`` by `build()` so both static GitHub Pages sites and
+#: external viewers (like Eddy) render the same visuals per claim / falsifier.
+BOXES_DIR = "boxes"
+BOX_KINDS: tuple[str, ...] = ("image", "video", "custom")
+BOX_VIEWS: tuple[str, ...] = ("engineering", "marketing", "both")
+BOX_SECTIONS: tuple[str, ...] = ("choices", "implications", "claims", "story", "specs")
+MAX_BOXES = 24
+_BOX_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+_BOX_ASPECT = re.compile(r"^[0-9]{1,2}/[0-9]{1,2}$")
+_BOX_IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
+_BOX_VIDEO_EXTS = frozenset({".mp4", ".webm", ".mov"})
+_BOX_KEYS = frozenset({
+    "schema", "kind", "title", "caption", "src", "thumbnail",
+    "view", "section", "about", "aspect",
+})
+
+
+def collect_boxes(root: str, *, warnings: list[str] | None = None) -> list[dict[str, Any]]:
+    """Read and strictly validate ``site/boxes/<id>/box.json`` entries.
+
+    Each valid box is returned with site-relative ``src`` and ``thumbnail``
+    paths (``boxes/<id>/<file>``) and its human caption mapped to ``detail``
+    so it sits cleanly inside `page.RECORD_KEYS`. Malformed boxes emit a
+    warning and are skipped rather than crashing the build.
+    """
+    warn = warnings if warnings is not None else []
+    boxes_root = os.path.join(os.path.abspath(root), SITE_DIR, BOXES_DIR)
+    if not os.path.isdir(boxes_root):
+        return []
+    out: list[dict[str, Any]] = []
+    for box_id in sorted(os.listdir(boxes_root)):
+        folder = os.path.join(boxes_root, box_id)
+        if not os.path.isdir(folder) or box_id.startswith("."):
+            continue
+        if not _BOX_ID.match(box_id):
+            warn.append(f"box {box_id!r}: id must match [a-z0-9][a-z0-9-]{{0,39}}; skipped")
+            continue
+        manifest = os.path.join(folder, "box.json")
+        if not os.path.isfile(manifest):
+            warn.append(f"box {box_id}: missing box.json; skipped")
+            continue
+        try:
+            with open(manifest, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (NopekitError, OSError, ValueError) as exc:
+            warn.append(f"box {box_id}: unreadable box.json ({exc}); skipped")
+            continue
+        if not isinstance(doc, dict):
+            warn.append(f"box {box_id}: box.json must be a JSON object; skipped")
+            continue
+        unknown = sorted(set(doc) - _BOX_KEYS)
+        if unknown:
+            warn.append(f"box {box_id}: unknown key(s) {', '.join(unknown)}; skipped")
+            continue
+        if doc.get("schema") != 1:
+            warn.append(f"box {box_id}: schema must be 1; skipped")
+            continue
+        kind = str(doc.get("kind") or "")
+        if kind not in BOX_KINDS:
+            warn.append(f"box {box_id}: kind must be one of {', '.join(BOX_KINDS)}; skipped")
+            continue
+        section = str(doc.get("section") or "claims")
+        if section not in BOX_SECTIONS:
+            warn.append(f"box {box_id}: section must be one of {', '.join(BOX_SECTIONS)}; skipped")
+            continue
+        view_name = str(doc.get("view") or "both")
+        if view_name not in BOX_VIEWS:
+            warn.append(f"box {box_id}: view must be one of {', '.join(BOX_VIEWS)}; skipped")
+            continue
+        aspect = str(doc.get("aspect") or "4/3")
+        if not _BOX_ASPECT.match(aspect):
+            warn.append(f"box {box_id}: aspect must be '<w>/<h>' (e.g. '16/9'); skipped")
+            continue
+        src = str(doc.get("src") or "")
+        thumb = str(doc.get("thumbnail") or "")
+        bad_file = False
+        for key, fname in (("src", src), ("thumbnail", thumb)):
+            if not fname or "/" in fname or "\\" in fname or fname.startswith("."):
+                warn.append(f"box {box_id}: {key} must name a plain file in the box folder; skipped")
+                bad_file = True
+                break
+            if not os.path.isfile(os.path.join(folder, fname)):
+                warn.append(f"box {box_id}: {key} file {fname!r} is missing; skipped")
+                bad_file = True
+                break
+        if bad_file:
+            continue
+        src_ext = os.path.splitext(src.lower())[1]
+        thumb_ext = os.path.splitext(thumb.lower())[1]
+        wanted = {"image": _BOX_IMAGE_EXTS, "video": _BOX_VIDEO_EXTS, "custom": frozenset({".html"})}[kind]
+        if src_ext not in wanted:
+            warn.append(f"box {box_id}: {kind} src {src!r} has unsupported extension; skipped")
+            continue
+        if thumb_ext not in _BOX_IMAGE_EXTS:
+            warn.append(f"box {box_id}: thumbnail {thumb!r} must be a static image; skipped")
+            continue
+        title = str(doc.get("title") or box_id)[:300]
+        caption = str(doc.get("caption") or "")[:300]
+        about = str(doc.get("about") or "").strip()[:300]
+        out.append({
+            "id": box_id,
+            "kind": kind,
+            "title": title,
+            "detail": caption,
+            "src": f"{BOXES_DIR}/{box_id}/{src}",
+            "thumbnail": f"{BOXES_DIR}/{box_id}/{thumb}",
+            "view": view_name,
+            "section": section,
+            "about": about,
+            "aspect": aspect,
+        })
+        if len(out) >= MAX_BOXES:
+            break
+    return out
+
+
 #: The scaffold source, shipped inside the package (see pyproject package-data).
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site_template")
 
@@ -3214,10 +3331,14 @@ def build(
     if params is None:
         params = _param_views(ledger, model, model_error, resolution, registry)
     view = verdict_logic.view(for_state, resolution)
-    composed = _composed(view, registry, resolution)
+    from . import scores as score_logic
+    gate_scores = score_logic.for_registry(registry, root=root, ledger=for_state,
+                                           resolution=resolution)
+    composed = _composed(view, registry, resolution, gate_scores=gate_scores)
     # -- the trace and amber (architecture phase 3b), before `state.json`,
     # which carries them inside its resolution digest ----------------------- #
-    tokens = graph_logic.tokens(view, resolution, registry, composed=composed)
+    tokens = graph_logic.tokens(view, resolution, registry, composed=composed,
+                                gate_scores=gate_scores)
     if traced is None:
         try:
             traced = trace_logic.trace_for(root, model, projection,
@@ -3264,10 +3385,12 @@ def build(
                                   params=params, registry=registry, payload=payload,
                                   name=str(view.meta.name or ""), records_digest=records,
                                   resolution_digest=judged, amber=amber, trace=traced)
+    boxes = collect_boxes(root, warnings=warnings)
     page_doc = page_logic.bake_page(root, view, lay, built, tokens, composed,
                                     registry=registry, payload=payload, plan=plan,
                                     records_digest=records, resolution_digest=judged,
-                                    amber=amber, figures=figures.found, warnings=warnings)
+                                    amber=amber, figures=figures.found, boxes=boxes,
+                                    warnings=warnings)
     # The figures (issue #15, B.5) are held against the figures the bound pass
     # resolved and the files it keeps: a page that links a file the cleaner
     # removes below, or says another currency, is refused whole.
@@ -3862,6 +3985,9 @@ def state(
             params = _param_views(ledger, model, model_error, resolution, registry)
     everything = stale is True
     stale_gates = frozenset(resolution.stale_gates)
+    from . import scores as score_logic
+    gate_scores = score_logic.for_registry(registry, root=root, ledger=ledger,
+                                           resolution=resolution)
     # The page's ledger IS the resolution laid over the records: every judgement
     # below — statuses, coverage, PARTIAL, the headline, locator problems — reads
     # these verdicts, so none of them can disagree with the verdict rows.
@@ -3869,13 +3995,15 @@ def state(
         view, composed = judged
     else:
         view = verdict_logic.view(ledger, resolution)
-        composed = _composed(view, registry, resolution, everything)
+        composed = _composed(view, registry, resolution, everything,
+                             gate_scores=gate_scores)
     assets = page_logic.evidence_assets(_evidence_plan(root, view, resolution, registry))
     board_of = {cid: board.id for board in page_logic.boards_of(view)
                 for cid in board.members}
     resolved = {cid: c.status for cid, c in composed.items()}
     summary = claim_logic.summarise(view, registry, stale=everything,
-                                    stale_gates=stale_gates)
+                                    stale_gates=stale_gates,
+                                    gate_scores=gate_scores)
     cover = report_logic._coverage(view, registry)
     stale_reasons = {gid: (resolution.rows[gid].stale_reason if gid in resolution.rows
                            else "") for gid in stale_gates}
@@ -3894,6 +4022,11 @@ def state(
         # SPEC 38: where the evaluator's verdict logic comes from — the
         # registry's token, `undeclared` with no spec; shown, never a status.
         row["basis"] = bases.get(verdict.gate, "undeclared")
+        snap = gate_scores.get(verdict.gate)
+        if snap is not None:
+            row["score"] = snap.to_dict()
+        elif how is not None and how.entry is not None and getattr(how.entry, "score", None):
+            row["score"] = dict(how.entry.score)
         if how is not None and how.cached and how.entry is not None:
             # A cached row shows its entry as recorded: the tier and pack the
             # gate RAN under. The resolver re-stamps a stale verdict with the
@@ -4180,12 +4313,14 @@ _ROW_RANK = {"errored": 0, "fail": 1, "unqualified": 2, "outside-context": 3, "s
              "pass": 5}
 
 
-def _composed(view: Any, registry: Any, resolution: Any, everything: bool = False) -> dict:
+def _composed(view: Any, registry: Any, resolution: Any, everything: bool = False, *,
+              gate_scores: Mapping[str, Any] | None = None) -> dict:
     """The compositions `state` and the front page share — one
     `claims.compositions` call per build."""
     return claim_logic.compositions(view, registry=registry, stale=everything,
                                     stale_gates=frozenset(resolution.stale_gates),
-                                    unseen_gates=claim_logic.unseen_gates(resolution))
+                                    unseen_gates=claim_logic.unseen_gates(resolution),
+                                    gate_scores=gate_scores)
 
 
 def _chart_margins(row: dict) -> dict:

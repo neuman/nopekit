@@ -75,8 +75,9 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, NamedTuple
 
 from . import __version__
-from . import (artifacts, claims, decisions, derivation, gates, graph, milestones, modelio,
-               packs, page, prose, receive, report, rounds, site, store, vcs, verdicts)
+from . import (artifacts, claims, coverage, decisions, derivation, gates, graph, interview,
+               milestones, modelio, packs, page, prose, receive, report, rounds, scores, site,
+               store, vcs, verdicts)
 from .models import (
     ArtifactKind,
     Claim,
@@ -969,14 +970,17 @@ def _why_text(root: str, ledger: Ledger, registry: gates.Registry, model: Any,
                       for claim in view.claims])
     # A requirement's status from the view as `status` judges it (SPEC
     # decision 12): the caller's compositions, never the raw opinion.
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     composed = claims.compositions(view, registry=registry,
                                    stale_gates=resolution.stale_gates,
-                                   unseen_gates=claims.unseen_gates(resolution))
+                                   unseen_gates=claims.unseen_gates(resolution),
+                                   gate_scores=gate_scores)
     # SPEC 14, 38: each rejection's condition and preference from the same
     # view and compositions, and each input's basis from its proposer.
     # Architecture phase 5: each prose file's stamp state, for a board's line.
     prose_states: dict[str, str] = {}
-    found = graph.tokens(view, resolution, registry, composed=composed)
+    found = graph.tokens(view, resolution, registry, composed=composed,
+                         gate_scores=gate_scores)
     if os.path.isdir(page.content_dir(root)):
         prose_states = {row["subject"]: row["stamp"]
                         for row in page.stamp_states(root, view, found) if row["subject"]}
@@ -1053,6 +1057,51 @@ def _readme_bytes(root: str) -> bytes | None:
         return None
 
 
+_PAGES_WORKFLOW_REL = ".github/workflows/pages.yml"
+_PAGES_WORKFLOW_YAML = """name: Deploy nopekit site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+"""
+
+
+def _ensure_pages_workflow(root: str) -> str | None:
+    """Scaffold ``.github/workflows/pages.yml`` when absent so every project can
+    publish its static ``site/`` to GitHub Pages during iteration."""
+    path = os.path.join(root, *_PAGES_WORKFLOW_REL.split("/"))
+    if os.path.exists(path):
+        return None
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    atomic_write_text(path, _PAGES_WORKFLOW_YAML)
+    return _PAGES_WORKFLOW_REL
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     """Create the records layout, start a git repository when there is none, and
     print the next four steps.
@@ -1095,6 +1144,9 @@ def cmd_init(args: argparse.Namespace) -> int:
                                      "git's identity") if person else None)
     if unlisted:
         person = None
+    score_bar = getattr(args, "score_bar", scores.DEFAULT_SCORE_BAR)
+    if not isinstance(score_bar, int) or isinstance(score_bar, bool) or not 0 <= score_bar <= 100:
+        raise NopekitError(f"--score-bar must be an integer 0..100, got {score_bar!r}")
     meta = ProjectMeta(
         name=name,
         summary=(args.summary or "").strip(),
@@ -1104,6 +1156,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         packs=_collect(args.pack),
         spine_version=__version__,
         people=[person] if person else [],
+        score_bar=score_bar,
     )
     readme_before = _readme_bytes(root)
     ledger = store.init(root, meta)
@@ -1136,6 +1189,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     # Every groundspace opens its own site from the editor (site.ensure_launch). Written
     # only when absent, so `init` in an existing repo leaves the person's own untouched.
     launch = site.ensure_launch(root, name)
+    pages_workflow = _ensure_pages_workflow(root)
     entry = ledger.meta.model_entry
     model_step = (f"write {entry} — a dataclass CONFIG plus build(config) -> dict" if entry
                   else f"write model/<thing>.py — a dataclass CONFIG plus build(config) -> "
@@ -1148,10 +1202,15 @@ def cmd_init(args: argparse.Namespace) -> int:
         "requirements/R1.json: {\"statement\": \"...\", \"source\": \"interview\"}, and show "
         "the list for a yes. Ask for sketches, photos, links, measurements, datasheets: "
         "`nopekit ingest <files> --kind sketch --desc '...'`",
-        model_step,
-        "first light: `nopekit check`, then `nopekit site init` and "
-        "`nopekit site serve --watch` — give the person the URL it prints",
-        "write claims/C1.json beside the first verdicts, each naming its requirements",
+        "write claims/C1.json, walk the 4-step falsifier ladder (bundled packs -> GitHub "
+        "`nopekit-pack` -> OSS -> solver -> from-scratch), record `nopekit coverage record`, "
+        "and pause for the person's sign-off on the test rig before modeling",
+        model_step + "; run `nopekit check`, then `nopekit site init` and "
+        "`nopekit site serve --watch --detach` — give the person the URL it prints",
+        "emit linted candidates with `nopekit candidate` and push to GitHub so Pages "
+        "publishes your live site during iteration",
+        "after physical manufacture, interview the person and seal empirical results with "
+        "`nopekit interview draft` and `nopekit interview confirm`",
     ]
     people = ledger.meta.people
 
@@ -1161,6 +1220,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             "project": project,
             "meta": ledger.meta.to_dict(),
             "launch": launch,
+            "pages_workflow": pages_workflow,
             "readme": readme,
             "git": git_info,
             "people_refused": unlisted or None,
@@ -1178,6 +1238,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     _say(f"  {'docs/':<24} generated readiness report and decision log")
     if launch:
         _say(f"  {launch:<24} Run and Debug: builds and opens this project's site")
+    if pages_workflow:
+        _say(f"  {pages_workflow:<24} GitHub Pages workflow: deploys site/ on push to main")
     if readme:
         _say(f"  {readme:<24} Made-with-nopekit badge, at the bottom")
     if git_info["started"]:
@@ -1412,9 +1474,10 @@ def cmd_status(args: argparse.Namespace) -> int:
                            projection=projection)
     undefended = modelio.undefended_params(params)
     unseen = claims.unseen_gates(resolution)
-    summary = claims.summarise(view, registry, stale_gates=stale_gates)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
+    summary = claims.summarise(view, registry, stale_gates=stale_gates, gate_scores=gate_scores)
     composed = claims.compositions(view, registry=registry, stale_gates=stale_gates,
-                                   unseen_gates=unseen)
+                                   unseen_gates=unseen, gate_scores=gate_scores)
     resolved = {cid: c.status for cid, c in composed.items()}
     stale_reasons = _stale_reasons(resolution)
     site_info = _site_state(root, resolved=(view, registry, resolution, params, model,
@@ -1487,12 +1550,13 @@ def cmd_status(args: argparse.Namespace) -> int:
                                   if derivation.live_holder(root) is not None else None)},
             "amber": {cid: {"state": a.state, "via": [list(v) for v in a.via],
                             "why": a.why} for cid, a in amber.items()},
+            "scores": {gid: snap.to_dict() for gid, snap in sorted(gate_scores.items())},
         })
         return 0
 
     sys.stdout.write(report.render_terminal(view, registry, stale_gates=stale_gates,
                                             params=params, stale_reasons=stale_reasons,
-                                            unseen_gates=unseen))
+                                            unseen_gates=unseen, gate_scores=gate_scores))
     if view.milestones:
         # Each milestone's line, as last evaluated (D17; review of P2.5b,
         # finding 5: SPINE_CONTRACT and the skill said `status` listed them, and
@@ -1968,10 +2032,13 @@ def cmd_check(args: argparse.Namespace) -> int:
 
         stale_gates = resolution.stale_gates
         unseen = claims.unseen_gates(resolution)
-        blockers = claims.blocking(view, registry, stale_gates=stale_gates)
-        summary = claims.summarise(view, registry, stale_gates=stale_gates)
+        gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
+        blockers = claims.blocking(view, registry, stale_gates=stale_gates,
+                                   gate_scores=gate_scores)
+        summary = claims.summarise(view, registry, stale_gates=stale_gates,
+                                   gate_scores=gate_scores)
         composed = claims.compositions(view, registry=registry, stale_gates=stale_gates,
-                                       unseen_gates=unseen)
+                                       unseen_gates=unseen, gate_scores=gate_scores)
 
     rows = list(result.rows)
     selected = {row.verdict.gate for row in rows}
@@ -2033,7 +2100,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         exit_code=code, when=now, not_run=result.not_run,
         cached={row.verdict.gate for row in rows if row.cached}, spine=spine,
         stale_gates=stale_gates, stale_reasons=stale_reasons, unseen_gates=unseen,
-        ready_note=ready_note))
+        ready_note=ready_note, gate_scores=gate_scores))
 
     if args.json:
         _dump({
@@ -2207,7 +2274,8 @@ def _round_inputs(root: str, ledger: Ledger, registry: gates.Registry, model: An
     if built is None:
         built = graph.build(view, resolution, registry, projection=projection, design=design,
                             views=shown, bases=_input_bases(root, ledger), trace=traced.trace)
-    found = graph.tokens(view, resolution, registry)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
+    found = graph.tokens(view, resolution, registry, gate_scores=gate_scores)
     amber = _amber_for(root, view, registry, built, found.claims, traced)
     computed_now = rounds.computed_from(root, design,
                                         trace_digest=derivation.trace_digest(root, traced.key))
@@ -2541,9 +2609,12 @@ def _round_run(root: str, *, commit: bool, wait_s: float, now: str) -> RoundOutc
                                                view, resolution, model_error=model_error,
                                                shown=shown, built=built, traced=traced)
             done = rounds.write(root, content)
+            gate_scores = scores.for_registry(registry, root=root, ledger=view,
+                                              resolution=resolution)
             composed = claims.compositions(view, registry=registry,
                                            stale_gates=resolution.stale_gates,
-                                           unseen_gates=claims.unseen_gates(resolution))
+                                           unseen_gates=claims.unseen_gates(resolution),
+                                           gate_scores=gate_scores)
             text = report.round_paragraph(
                 _round_shape(done), done.round, done.changes, view=view, composed=composed,
                 check=check, site=site_info, wrote=done.written,
@@ -2927,13 +2998,16 @@ def _export_list(root: str, ledger: Ledger, *, as_json: bool) -> int:
     model, projection, model_error = _projection_safe(root, ledger)
     view, resolution = _resolved(root, ledger, registry, projection, model_error,
                                  now=utcnow_iso(), model=model)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     composed = claims.compositions(view, registry=registry,
                                    stale_gates=resolution.stale_gates,
-                                   unseen_gates=claims.unseen_gates(resolution))
+                                   unseen_gates=claims.unseen_gates(resolution),
+                                   gate_scores=gate_scores)
     said = report.HUMAN["milestone"]
     declared = list(view.milestones)
     if as_json:
-        summary = claims.summarise(view, registry, stale_gates=resolution.stale_gates)
+        summary = claims.summarise(view, registry, stale_gates=resolution.stale_gates,
+                                   gate_scores=gate_scores)
         _dump({"milestones": summary["milestones"]})
         return 0
     if not declared:
@@ -3069,9 +3143,11 @@ def _export_locked(args: argparse.Namespace, root: str, ledger: Ledger, mileston
                                 record=not dry, now=now)
     view, resolution = _resolved(root, ledger, registry, projection, model_error, now=now,
                                  model=model, sweep=result)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     composed = claims.compositions(view, registry=registry,
                                    stale_gates=resolution.stale_gates,
-                                   unseen_gates=claims.unseen_gates(resolution))
+                                   unseen_gates=claims.unseen_gates(resolution),
+                                   gate_scores=gate_scores)
     found = milestones.disagreements(before, result, set(closure)) if result is not None \
         else []
     extra = list(preconditions)
@@ -3923,9 +3999,11 @@ def cmd_claim_list(args: argparse.Namespace) -> int:
     model, projection, model_error = _projection_safe(root, ledger)
     view, resolution = _resolved(root, ledger, registry, projection, model_error,
                                  now=utcnow_iso(), model=model)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     composed = claims.compositions(view, registry=registry,
                                    stale_gates=resolution.stale_gates,
-                                   unseen_gates=claims.unseen_gates(resolution))
+                                   unseen_gates=claims.unseen_gates(resolution),
+                                   gate_scores=gate_scores)
     resolved = {cid: c.status for cid, c in composed.items()}
     cover = claims.coverage(view, registry)
     stale_reasons = _stale_reasons(resolution)
@@ -4674,9 +4752,11 @@ def cmd_gap(args: argparse.Namespace) -> int:
     model, projection, model_error = _projection_safe(root, ledger)
     view, resolution = _resolved(root, ledger, registry, projection, model_error,
                                  now=utcnow_iso(), model=model)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     composed = claims.compositions(view, registry=registry,
                                    stale_gates=resolution.stale_gates,
-                                   unseen_gates=claims.unseen_gates(resolution))
+                                   unseen_gates=claims.unseen_gates(resolution),
+                                   gate_scores=gate_scores)
     stale_reasons = _stale_reasons(resolution)
     waiting = report.in_severity(view, composed, claims.yet_to_run(view, composed))
     gaps = claims.find_gaps(view, registry)
@@ -4722,6 +4802,9 @@ def cmd_gap(args: argparse.Namespace) -> int:
                              for p in named if p.claim == claim.id]}
             if args.propose:
                 row["candidates_from_packs"] = [m.to_dict() for m in searched[claim.id]]
+                q_terms = [*(claim.tags or ()),
+                           getattr(claim.acceptance, "quantity", "") or ""]
+                row["github_search"] = coverage.search_command_for(q_terms)
             rows.append(row)
         _dump({
             "gaps": [dict(need.to_dict(),
@@ -4741,7 +4824,8 @@ def cmd_gap(args: argparse.Namespace) -> int:
             _say(f"{indent}{option.kind or 'option':<9} {option.name} "
                  f"— {option.cost or 'cost unstated'}")
 
-    def pack_lines(matched: list[Any], indent: str, *, settled_by: str = "") -> None:
+    def pack_lines(matched: list[Any], indent: str, *, settled_by: str = "",
+                   claim_terms: Iterable[str] = ()) -> None:
         """A claim's packs; with none, the extension protocol's trigger only
         for an automated claim — a physical, judged or assumed one (its
         `settled_by` word) is settled by its mechanism, never by a solver
@@ -4753,6 +4837,8 @@ def cmd_gap(args: argparse.Namespace) -> int:
             _say(f"{indent}{said['no_match_settled'].format(by=settled_by)}")
         else:
             _say(f"{indent}{said['no_match']}")
+            if claim_terms:
+                _say(f"{indent}search    {coverage.search_command_for(claim_terms)}")
 
     indent = " " * 8
     for claim in waiting:
@@ -4778,7 +4864,9 @@ def cmd_gap(args: argparse.Namespace) -> int:
                 # it (compose's rungs), whatever a pack's evaluator checks.
                 settled_by = report.terminal_word(claim)
                 _say(indent + said["modelled_part"].format(id=claim.id, by=settled_by))
-            pack_lines(searched[claim.id], indent, settled_by=settled_by)
+            q_terms = [*(claim.tags or ()),
+                       getattr(claim.acceptance, "quantity", "") or ""]
+            pack_lines(searched[claim.id], indent, settled_by=settled_by, claim_terms=q_terms)
 
     # A gap record whose claims are not listed above (a claim that reads Open or
     # Stale while no registered evaluator covers it, say), in its own row.
@@ -4813,7 +4901,8 @@ def cmd_gap(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- #
 # gates
 # --------------------------------------------------------------------------- #
-def _gate_row(spec: Any, registry: gates.Registry | None = None) -> dict[str, Any]:
+def _gate_row(spec: Any, registry: gates.Registry | None = None,
+              score: Any = None) -> dict[str, Any]:
     """One gate as JSON, without its prose. The default shape of `gate list --json`.
 
     Everything here answers a question a caller can act on: what it is, what it
@@ -4853,6 +4942,8 @@ def _gate_row(spec: Any, registry: gates.Registry | None = None) -> dict[str, An
     # SPEC 38: where its verdict's logic comes from, always present —
     # `undeclared` when neither the evaluator nor its pack says.
     row["basis"] = gates.basis_of(spec)
+    if score is not None:
+        row["score"] = score.to_dict() if hasattr(score, "to_dict") else dict(score)
     return row
 
 
@@ -4877,10 +4968,14 @@ def cmd_gate_list(args: argparse.Namespace) -> int:
     ledger = _load(root)
     registry, problems = _registry(root, ledger, strict=False)
     specs = registry.by_tier(args.tier if args.tier is not None else ALL_TIERS)
+    gate_scores = scores.for_registry(registry, root=root, ledger=ledger)
 
     if args.json:
-        _dump({"gates": [dict(spec.to_dict(), needed_by=registry.needed_by(spec.id))
-                         if args.full else _gate_row(spec, registry)
+        _dump({"gates": [dict(spec.to_dict(), needed_by=registry.needed_by(spec.id),
+                              score=(gate_scores[spec.id].to_dict()
+                                     if spec.id in gate_scores else None))
+                         if args.full else _gate_row(spec, registry,
+                                                     score=gate_scores.get(spec.id))
                          for spec in specs],
                "full": bool(args.full),
                "summary": gates.registry_summary(registry),
@@ -4894,7 +4989,9 @@ def cmd_gate_list(args: argparse.Namespace) -> int:
             _say(f"{_tag('FAIL')} {problem}")
         return 0
     for spec in specs:
-        _say(gates.describe(spec))
+        snap = gate_scores.get(spec.id)
+        suffix = f"  [{snap.score}/100 {snap.source}]" if snap is not None else ""
+        _say(gates.describe(spec) + suffix)
     summary = gates.registry_summary(registry)
     _say(f"{summary['gates']} gates, {summary['tier0']} at tier 0, "
          f"{summary['available']} runnable here")
@@ -5066,8 +5163,11 @@ def cmd_gate_show(args: argparse.Namespace) -> int:
     # while the earlier ones stay said.
     track = list((resolution.track or {}).get(spec.id) or ())
     code_now = verdicts.code_digest(spec, fn, anchors=resolution.anchors).digest
+    snap = scores.for_gate(spec, root=root, current_code=code_now,
+                           ledger_track=resolution.track)
     if args.json:
         _dump({"gate": spec.to_dict(), "basis": gates.basis_of(spec),
+               "score": snap.to_dict(),
                "needed_by": needed_by, "available": ok,
                "availability": reason,
                "last_verdict": _resolved_row(verdict, resolution) if verdict else None,
@@ -5082,6 +5182,7 @@ def cmd_gate_show(args: argparse.Namespace) -> int:
         _say(textwrap.indent(spec.description, "  "))
     _say(f"  tier {int(spec.tier)}  pack {spec.pack or '(project)'}  "
          f"basis {gates.basis_of(spec)}  entry {spec.entry}")
+    _say(f"  {scores.score_line(snap)}")
     _say(f"  claims: {', '.join(spec.claims) or '(none — this gate settles nothing)'}")
     _say(f"  runnable here: {'yes' if ok else 'NO — ' + reason}")
     if spec.needs:
@@ -5818,6 +5919,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                                  now=utcnow_iso(), model=model)
     stale_gates = resolution.stale_gates
     stale_reasons = _stale_reasons(resolution)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     banner = _load_failure_banner(problems, model_error)
     params = _shown_params(root, ledger, model, model_error, resolution, registry,
                            projection=projection)
@@ -5828,7 +5930,8 @@ def cmd_report(args: argparse.Namespace) -> int:
         built = graph.of(root, view, resolution, registry, projection=projection, model=model,
                          views=params, bases=_input_bases(root, ledger), trace=traced.trace)
         amber_states = _amber_for(root, view, registry, built,
-                                  graph.tokens(view, resolution, registry).claims, traced)
+                                  graph.tokens(view, resolution, registry,
+                                               gate_scores=gate_scores).claims, traced)
     amber_lines = [f"{cid}: {decisions.amber_text(found)}" for cid, found in
                    amber_states.items() if found.state in ("flips", "not-current")]
     milestone = None
@@ -5848,7 +5951,8 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     if args.json:
         composed = claims.compositions(view, registry=registry, stale_gates=stale_gates,
-                                       unseen_gates=claims.unseen_gates(resolution))
+                                       unseen_gates=claims.unseen_gates(resolution),
+                                       gate_scores=gate_scores)
         extra: dict[str, Any] = {}
         if milestone is not None:
             # The milestone's own predicate (review of P2.5b, finding 10: the
@@ -5864,7 +5968,8 @@ def cmd_report(args: argparse.Namespace) -> int:
                 "missing": list(found.missing)}
         _dump({
             **extra,
-            "summary": claims.summarise(view, registry, stale_gates=stale_gates),
+            "summary": claims.summarise(view, registry, stale_gates=stale_gates,
+                                        gate_scores=gate_scores),
             "claims": {cid: str(c.status) for cid, c in composed.items()},
             "statuses": _status_views(view, composed, stale_reasons),
             "errored": [cid for cid, c in composed.items() if c.errored],
@@ -5896,7 +6001,8 @@ def cmd_report(args: argparse.Namespace) -> int:
             path = report.write_report(root, view, registry, stale_gates=stale_gates,
                                        model_error=model_error, params=params,
                                        stale_reasons=stale_reasons, amber=amber_lines,
-                                       unseen_gates=claims.unseen_gates(resolution))
+                                       unseen_gates=claims.unseen_gates(resolution),
+                                       gate_scores=gate_scores)
             if view.decisions:
                 decisions.write_log(root, view)
         _say(rel(path, root))
@@ -5911,7 +6017,8 @@ def cmd_report(args: argparse.Namespace) -> int:
                                model_error=model_error, root=root, params=params,
                                stale_reasons=stale_reasons, milestone=milestone,
                                amber=amber_lines,
-                               unseen_gates=claims.unseen_gates(resolution)), banner))
+                               unseen_gates=claims.unseen_gates(resolution),
+                               gate_scores=gate_scores), banner))
     return 0
 
 
@@ -6252,9 +6359,11 @@ def cmd_prefer(args: argparse.Namespace) -> int:
     model, projection, model_error = _projection_safe(root, ledger)
     view, resolution = _resolved(root, ledger, registry, projection, model_error,
                                  now=now, model=model)
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     composed = claims.compositions(view, registry=registry,
                                    stale_gates=resolution.stale_gates,
-                                   unseen_gates=claims.unseen_gates(resolution))
+                                   unseen_gates=claims.unseen_gates(resolution),
+                                   gate_scores=gate_scores)
     row = next(r for r in claims.rejection_rows(view, composed)
                if r.decision == args.id and r.index == index)
     ledger = view
@@ -6938,10 +7047,13 @@ def _site_state(root: str, *, resolved: tuple | None = None) -> dict:
     except (NopekitError, OSError) as exc:
         return stale(f"what the page would show now cannot be worked out "
                      f"({exc}) — fix that, then `nopekit site build`")
+    gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
     composed = claims.compositions(view, registry=registry,
                                    stale_gates=frozenset(resolution.stale_gates),
-                                   unseen_gates=claims.unseen_gates(resolution))
-    tokens = graph.tokens(view, resolution, registry, composed=composed)
+                                   unseen_gates=claims.unseen_gates(resolution),
+                                   gate_scores=gate_scores)
+    tokens = graph.tokens(view, resolution, registry, composed=composed,
+                          gate_scores=gate_scores)
     try:
         info["prose"] = [{"file": row["file"], "subject": row["subject"], "stamp": row["stamp"]}
                          for row in page.stamp_states(root, view, tokens)]
@@ -7971,10 +8083,13 @@ def cmd_site_stamp(args: argparse.Namespace) -> int:
                                f"against: {_first_line(exc)}") from None
         view, resolution = _resolved(root, ledger, registry, projection, "", now=utcnow_iso(),
                                      model=model)
+        gate_scores = scores.for_registry(registry, root=root, ledger=view, resolution=resolution)
         composed = claims.compositions(view, registry=registry,
                                        stale_gates=resolution.stale_gates,
-                                       unseen_gates=claims.unseen_gates(resolution))
-        tokens = graph.tokens(view, resolution, registry, composed=composed)
+                                       unseen_gates=claims.unseen_gates(resolution),
+                                       gate_scores=gate_scores)
+        tokens = graph.tokens(view, resolution, registry, composed=composed,
+                              gate_scores=gate_scores)
         boards = page.boards_of(view)
         known = page.subjects(boards)
         files = page.prose_files(root)
@@ -10109,6 +10224,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 _check(results, "site text", "ok",
                        f"{len(prose_rows)} text(s), each stamped against the current results")
 
+    _doctor_visual_row(results, root, view, resolution, registry, view_registry)
     _doctor_readme_row(results, root)
 
     lock = _lock(root)
@@ -10120,6 +10236,72 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                f"{human_duration(age)} — another run is in progress, or crashed")
 
     return _doctor_finish(args, results)
+
+
+def _doctor_visual_row(results: list[dict], root: str, view: Any, resolution: Any,
+                       registry: gates.Registry, view_registry: Any) -> None:
+    """Doctor check for E46: every measurable claim covered by a ran
+    project-local falsifier must carry a verdict-bound visualization."""
+    from .models import ClaimKind
+    bound_gates = {
+        str(getattr(spec, "evidence_of", "") or "")
+        for spec in (view_registry.specs() if view_registry is not None else ())
+        if getattr(spec, "evidence_of", "")
+    }
+    verdicts_by_gate = {v.gate: v for v in (getattr(resolution, "verdicts", None) or ())}
+    figures_root = os.path.join(root, site.SITE_DIR, page.FIGURES_DIR)
+
+    def _gate_has_visual(gid: str) -> bool:
+        if gid in bound_gates:
+            return True
+        v = verdicts_by_gate.get(gid)
+        if v is not None:
+            for item in (getattr(v, "evidence", None) or ()):
+                if isinstance(item, str) and item.lower().endswith(receive.VISUAL_EXTS):
+                    return True
+        gdir = os.path.join(figures_root, gid)
+        if os.path.isdir(gdir):
+            for _dp, _dn, fns in os.walk(gdir):
+                if any(fn.endswith(".view.json") for fn in fns):
+                    return True
+        return False
+
+    ran_local_any = False
+    missing: list[tuple[str, list[str]]] = []
+    for claim in getattr(view, "claims", None) or ():
+        if getattr(claim, "kind", None) != ClaimKind.MEASURABLE:
+            continue
+        keys = {claim.id} | {str(t) for t in (getattr(claim, "tags", None) or ()) if t}
+        covering: list[str] = []
+        locals_here: list[str] = []
+        for spec in registry.specs():
+            v = verdicts_by_gate.get(spec.id)
+            if v is None or v.outcome not in ("pass", "fail"):
+                continue
+            targets = set(getattr(spec, "claims", None) or ()) | set(getattr(v, "claims", None) or ())
+            if not (targets & keys):
+                continue
+            covering.append(spec.id)
+            if not getattr(spec, "pack", ""):
+                locals_here.append(spec.id)
+        if not locals_here:
+            continue
+        ran_local_any = True
+        if not any(_gate_has_visual(g) for g in covering):
+            missing.append((claim.id, sorted(locals_here)))
+
+    if not ran_local_any:
+        return
+    if missing:
+        summary = ", ".join(f"{cid} ({gates_[0]})" for cid, gates_ in missing[:4])
+        more = f" +{len(missing) - 4} more" if len(missing) > 4 else ""
+        _check(results, "falsifier-visuals", "warn",
+               f"{len(missing)} claim(s) covered by local falsifier(s) lack a verdict-bound "
+               f"visual ({summary}{more}) — Schema-2 candidates (E46) require PNG/SVG in "
+               f"ctx.out_dir evidence or @viewgen(evidence_of='<gate>')")
+    else:
+        _check(results, "falsifier-visuals", "ok",
+               "every claim covered by a local falsifier carries a verdict-bound visual")
 
 
 def _doctor_finish(args: argparse.Namespace, results: list[dict]) -> int:
@@ -10379,6 +10561,272 @@ def _hook_install(root: str) -> HookState:
     return HookState("installed", found.path, "")
 
 
+def _parse_interview_item(spec: str) -> tuple[str, dict[str, Any]]:
+    """Parse ``CLAIM:pass|fail|skipped[:cause[:detail]]`` for ``interview draft``."""
+    parts = spec.split(":", 3)
+    if len(parts) < 2 or not parts[0].strip():
+        raise NopekitError(
+            f"--item {spec!r}: expected CLAIM:pass|fail|skipped[:cause[:detail]]"
+        )
+    cid = parts[0].strip()
+    obs = parts[1].strip().lower()
+    if obs not in interview.OBSERVED_VALUES:
+        raise NopekitError(
+            f"--item {spec!r}: observed {obs!r} must be one of "
+            f"{', '.join(interview.OBSERVED_VALUES)}"
+        )
+    cause = parts[2].strip().lower() if len(parts) >= 3 and parts[2].strip() else scores.CAUSE_FALSIFIER
+    if cause not in scores.FAILURE_CAUSES:
+        raise NopekitError(
+            f"--item {spec!r}: cause {cause!r} must be one of "
+            f"{', '.join(scores.FAILURE_CAUSES)}"
+        )
+    detail = parts[3].strip() if len(parts) >= 4 else ""
+    return cid, {"observed": obs, "cause": cause, "detail": detail}
+
+
+def cmd_interview_draft(args: argparse.Namespace) -> int:
+    """Draft a structured post-manufacture interview file for human confirmation."""
+    root = _root(args)
+    ledger = _load(root)
+    registry, _ = _registry(root, ledger, strict=False)
+    model, projection, model_error = _projection_safe(root, ledger)
+    now = utcnow_iso()
+    view, _resolution = _resolved(root, ledger, registry, projection, model_error,
+                                  now=now, model=model)
+    overrides: dict[str, dict[str, Any]] = {}
+    for raw in getattr(args, "item", None) or ():
+        cid, ov = _parse_interview_item(raw)
+        if view.claim(cid) is None:
+            raise NopekitError(f"unknown claim {cid!r}")
+        overrides[cid] = ov
+    draft = interview.build_draft(
+        view,
+        registry,
+        article=getattr(args, "article", "") or "",
+        summary=getattr(args, "summary", "") or "",
+        now=now,
+        overrides=overrides,
+    )
+    out_path = (
+        os.path.abspath(args.out)
+        if getattr(args, "out", "")
+        else interview.draft_path(root, getattr(args, "slug", "") or "latest")
+    )
+    interview.write_draft(out_path, draft)
+    shown_path = rel(out_path, root)
+    if args.json:
+        _dump({"path": shown_path, "draft": draft,
+               "confirm_command": f"nopekit interview confirm {shown_path}"})
+        return 0
+    _say(f"wrote {shown_path} ({len(draft['items'])} claims)")
+    _say(f"review it, then confirm in your own terminal: nopekit interview confirm {shown_path}")
+    return 0
+
+
+def cmd_interview_confirm(args: argparse.Namespace) -> int:
+    """Human-channel confirmation of a post-manufacture interview: seals
+    physical results and updates empirical falsifier scores."""
+    signing = report.HUMAN["signing"]
+    root = _root(args)
+    draft_file = args.file
+    if not os.path.isabs(draft_file):
+        candidate = os.path.join(root, draft_file)
+        draft_file = candidate if os.path.isfile(candidate) else os.path.abspath(draft_file)
+    if not os.path.isfile(draft_file):
+        raise NopekitError(f"no interview draft at {args.file!r}")
+    data = interview.read_draft(draft_file)
+
+    now = utcnow_iso()
+    environ = dict(os.environ)
+    isatty = bool(sys.stdin and sys.stdin.isatty())
+    who = vcs.ident(root)
+    if not who:
+        raise NopekitError(signing["no_identity"])
+    marker = _agent_marker(environ)
+    if marker or not isatty:
+        why = signing["marker"].format(marker=marker) if marker else signing["assume_pipe"]
+        raise NopekitError(
+            f"post-manufacture interview confirmation requires a person in their own terminal "
+            f"({why}); run `nopekit interview confirm {rel(draft_file, root)}` directly"
+        )
+
+    with _lock(root):
+        ledger = _migrate(root, apply=True, now=now)
+        problems = interview.validate_draft(data, ledger)
+        if problems:
+            raise NopekitError("; ".join(problems))
+        registry, _ = _registry(root, ledger, strict=False)
+        model, projection, model_error = _projection_safe(root, ledger)
+        view, resolution = _resolved(root, ledger, registry, projection, model_error,
+                                     now=now, model=model)
+        rows = [f"post-manufacture interview ({rel(draft_file, root)})"]
+        if data.get("summary"):
+            rows.append(f"  summary: {report._one(data['summary'])}")
+        for item in data.get("items") or ():
+            obs = str(item.get("observed") or "").strip().lower()
+            if obs not in ("pass", "fail"):
+                continue
+            cause = str(item.get("cause") or scores.CAUSE_FALSIFIER).strip().lower()
+            detail = f" — {report._one(item.get('detail') or '')}" if item.get("detail") else ""
+            rows.append(
+                f"  {item['claim']}: predicted {item.get('predicted') or 'unrun'} -> "
+                f"observed {obs} (cause: {cause}){detail}"
+            )
+        rows.append("  " + signing["recorded_by"].format(who=report._one(who)))
+        answer = _confirm("confirm", rows)
+        channel = _channel(isatty, environ, answer, "confirm")
+        applied = interview.apply_interview(
+            root, data, view, registry, resolution, who=who, when=now, channel=channel,
+        )
+
+    if args.json:
+        _dump(applied)
+        return 0
+    _say(
+        f"sealed {len(applied['recorded_claims'])} physical outcome(s) and updated "
+        f"{len(applied['updated_scores'])} falsifier score(s)"
+    )
+    for gid, snap in sorted(applied["updated_scores"].items()):
+        _say(f"  {gid}: {scores.score_line(scores.ScoreSnapshot.from_dict(snap))}")
+    for patch in applied["pack_patches"]:
+        _say(f"  pack receipt bundle: {rel(patch, root)}")
+    return 0
+
+
+def cmd_coverage_record(args: argparse.Namespace) -> int:
+    """Write ``coverage/<claim>.json`` recording the 4-step falsifier ladder."""
+    root = _root(args)
+    ledger = _load(root)
+    cid = (args.claim or "").strip()
+    if ledger.claim(cid) is None:
+        raise NopekitError(f"unknown claim {cid!r}")
+    bundled_rows = []
+    for raw in getattr(args, "bundled", None) or ():
+        parts = raw.split(":", 2)
+        pack_name = parts[0].strip()
+        used = (parts[1].strip().lower() in ("yes", "true", "used", "1")) if len(parts) > 1 else False
+        reason = parts[2].strip() if len(parts) > 2 else ("used" if used else "no matching evaluator")
+        bundled_rows.append({"pack": pack_name, "used": used, "reason": reason})
+    record: dict[str, Any] = {
+        "schema": coverage.COVERAGE_SCHEMA,
+        "claim": cid,
+        "tier": args.tier,
+        "gates": _collect(getattr(args, "gate", None)),
+        "bundled": bundled_rows,
+        "github": {
+            "query": (getattr(args, "github_query", "") or "").strip(),
+            "hits": _collect(getattr(args, "github_hit", None)),
+            "offline": bool(getattr(args, "offline", False)),
+            "chosen": (getattr(args, "github_chosen", "") or "").strip(),
+            "reason": (getattr(args, "github_reason", "") or "").strip(),
+        },
+        "oss": {
+            "query": (getattr(args, "oss_query", "") or "").strip(),
+            "candidates": _collect(getattr(args, "oss_candidate", None)),
+            "chosen": (getattr(args, "oss_chosen", "") or "").strip(),
+            "reason": (getattr(args, "oss_reason", "") or "").strip(),
+        },
+        "solver": {
+            "domain": (getattr(args, "solver_domain", "") or "").strip(),
+            "solvers": _collect(getattr(args, "solver_name", None)),
+            "chosen": (getattr(args, "solver_chosen", "") or "").strip(),
+            "reason": (getattr(args, "solver_reason", "") or "").strip(),
+        },
+        "justification": (getattr(args, "justification", "") or "").strip(),
+    }
+    with _lock(root):
+        path = coverage.write_record(root, cid, record)
+    shown = rel(path, root)
+    if args.json:
+        _dump({"path": shown, "record": record})
+        return 0
+    _say(f"wrote {shown} (tier: {record['tier']})")
+    return 0
+
+
+def cmd_coverage_list(args: argparse.Namespace) -> int:
+    """List recorded 4-step coverage files and any missing measurable claims."""
+    root = _root(args)
+    ledger = _load(root)
+    registry, _ = _registry(root, ledger, strict=False)
+    records = coverage.load_all(root)
+    problems = coverage.validate_project(root, ledger, registry)
+    if args.json:
+        _dump({"records": records, "problems": problems, "ok": not problems})
+        return 0
+    if not records:
+        _say("no coverage records under coverage/")
+    for cid, rec in sorted(records.items()):
+        _say(f"  {cid}: {rec.get('tier')} ({', '.join(rec.get('gates') or ()) or 'no gates'})")
+    for prob in problems:
+        _say(f"{_tag('FAIL')} {prob}")
+    return 0
+
+
+def cmd_coverage_check(args: argparse.Namespace) -> int:
+    """Check that every measurable claim covered only by project-local gates
+    carries a valid 4-step ``coverage/<claim>.json`` record. Exit 1 if not."""
+    root = _root(args)
+    ledger = _load(root)
+    registry, _ = _registry(root, ledger, strict=False)
+    problems = coverage.validate_project(root, ledger, registry)
+    if args.json:
+        _dump({"ok": not problems, "problems": problems})
+        return 0 if not problems else 1
+    if not problems:
+        _say("coverage: ok")
+        return 0
+    for prob in problems:
+        _say(f"{_tag('FAIL')} {prob}")
+    return 1
+
+
+MARKS_REL = "candidates/marks.json"
+MARKS_VALUES: tuple[str, ...] = ("selected", "proposal", "not-selected", "clear")
+
+
+def cmd_mark(args: argparse.Namespace) -> int:
+    """Record or inspect viewer-agnostic candidate marks in ``candidates/marks.json``."""
+    root = _root(args)
+    path = os.path.join(root, *MARKS_REL.split("/"))
+    data: dict[str, Any] = {"schema": 1, "marks": {}}
+    if os.path.isfile(path):
+        loaded = read_json(path)
+        if not isinstance(loaded, dict) or not isinstance(loaded.get("marks"), dict):
+            raise NopekitError(f"{MARKS_REL}: expected {{\"schema\": 1, \"marks\": {{...}}}}")
+        data = {"schema": 1, "marks": dict(loaded["marks"])}
+
+    name = (getattr(args, "name", "") or "").strip()
+    status = (getattr(args, "status", "") or "").strip()
+    if not name:
+        if args.json:
+            _dump({"path": MARKS_REL, **data})
+            return 0
+        if not data["marks"]:
+            _say("no candidate marks recorded")
+            return 0
+        for cname, mark in sorted(data["marks"].items()):
+            _say(f"  {cname}: {mark}")
+        return 0
+    if not receive.LINE_NAME.match(name):
+        raise NopekitError(f"invalid candidate name {name!r}")
+    if not status:
+        raise NopekitError(f"specify a mark ({', '.join(MARKS_VALUES)}) for {name!r}")
+    with _lock(root):
+        if status == "clear":
+            data["marks"].pop(name, None)
+        else:
+            data["marks"][name] = status
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        atomic_write_json(path, data)
+    if args.json:
+        _dump({"path": MARKS_REL, "name": name, "status": status, "marks": data["marks"]})
+        return 0
+    _say(f"{MARKS_REL}: {name} -> {status}")
+    return 0
+
+
 def cmd_hook(args: argparse.Namespace) -> int:
     """`nopekit hook [install]`: the local lint hook (`hooks/lint_ref.py`).
 
@@ -10402,12 +10850,12 @@ def _linter() -> dict[str, str]:
 
 
 def _candidate_message(subject: str, body: str, kind: str, name: str, agent: str,
-                       model: str) -> str:
+                       model: str, *, schema: int = 1) -> str:
     """The commit message `candidate` writes: the subject, the caller's body if
     any, one sentence naming the linter that judged it, and the trailer block as
     the last paragraph with nothing else in it (the contract's section 3)."""
     linter = _linter()
-    lines = ["Nope-Schema: 1", f"Nope-Kind: {kind}"]
+    lines = [f"Nope-Schema: {int(schema)}", f"Nope-Kind: {kind}"]
     if name:
         lines.append(f"Nope-Name: {name}")
     lines += [f"Nope-Agent: {agent}", f"Nope-Model: {model}"]
@@ -10521,11 +10969,22 @@ def cmd_candidate(args: argparse.Namespace) -> int:
         tree = vcs.write_tree(root)
         if not tree.ok:
             raise NopekitError(f"git did not write the tree ({tree.why}); no candidate was made")
+        req_schema = getattr(args, "schema", None)
+        if req_schema is None:
+            use_schema = (
+                2
+                if (int(getattr(ledger.meta, "score_bar", 0) or 0) > 0
+                    or os.path.isdir(os.path.join(root, coverage.COVERAGE_DIR)))
+                else 1
+            )
+        else:
+            use_schema = int(req_schema)
         parent = vcs.git_head(root)
         made = vcs.commit_tree(root, tree.oid or "", parent,
                                _candidate_message(subject, body,
                                                   "evidence" if evidence else "candidate",
-                                                  name, args.agent, model))
+                                                  name, args.agent, model,
+                                                  schema=use_schema))
         if not made.ok or not made.oid:
             raise NopekitError(f"git did not make the commit ({made.why}); no candidate was made")
         new = made.oid
@@ -10609,6 +11068,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--pack", action="append", default=[], help="pack to install (repeatable)")
     p.add_argument("--no-git", action="store_true",
                    help="start no git repository here (rounds make no commit outside one)")
+    p.add_argument("--score-bar", type=int, default=scores.DEFAULT_SCORE_BAR,
+                   help="minimum falsifier score (0..100) for a passing check to settle a claim "
+                        f"(default {scores.DEFAULT_SCORE_BAR}; 0 disables weighing)")
     p.set_defaults(func=cmd_init)
 
     # -- status ----------------------------------------------------------- #
@@ -11039,7 +11501,76 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--evidence", action="store_true",
                    help="an evidence commit on the line's latest candidate, in place of a "
                         "new candidate")
+    p.add_argument("--schema", type=int, choices=[1, 2], default=None,
+                   help="Nope-Schema version (default: 2 on scored/coverage projects, 1 on legacy)")
     p.set_defaults(func=cmd_candidate)
+
+    cov = sub.add_parser("coverage", parents=[common],
+                         help="record and check 4-step falsifier escalation ladder coverage")
+    cov_sub = cov.add_subparsers(dest="coverage_command", required=True, metavar="<sub>")
+    p = cov_sub.add_parser("record", parents=[common],
+                           help="write coverage/<claim>.json for one claim")
+    p.add_argument("claim", help="claim id (e.g. C1)")
+    p.add_argument("--tier", required=True, choices=list(coverage.TIERS),
+                   help="ladder tier selected for this claim")
+    p.add_argument("--gate", action="append", default=[],
+                   help="gate id covering this claim (repeatable)")
+    p.add_argument("--bundled", action="append", default=[],
+                   help="bundled pack checked: PACK[:yes|no[:reason]] (repeatable)")
+    p.add_argument("--github-query", default="",
+                   help="step 2: GitHub nopekit-pack search query run")
+    p.add_argument("--github-hit", action="append", default=[],
+                   help="step 2: candidate repo hit (repeatable)")
+    p.add_argument("--github-chosen", default="", help="step 2: chosen GitHub pack repo")
+    p.add_argument("--github-reason", default="", help="step 2: why chosen or skipped")
+    p.add_argument("--offline", action="store_true",
+                   help="step 2: record that no network was available for GitHub search")
+    p.add_argument("--oss-query", default="", help="step 3: open-source project search query")
+    p.add_argument("--oss-candidate", action="append", default=[],
+                   help="step 3: OSS project evaluated (repeatable)")
+    p.add_argument("--oss-chosen", default="", help="step 3: chosen OSS project")
+    p.add_argument("--oss-reason", default="", help="step 3: why chosen or rejected")
+    p.add_argument("--solver-domain", default="", help="step 4: domain solver family checked")
+    p.add_argument("--solver-name", action="append", default=[],
+                   help="step 4: solver evaluated (repeatable)")
+    p.add_argument("--solver-chosen", default="", help="step 4: chosen solver")
+    p.add_argument("--solver-reason", default="", help="step 4: why chosen or unavailable")
+    p.add_argument("--justification", default="",
+                   help="required when --tier from-scratch: why steps 1-4 had no match")
+    p.set_defaults(func=cmd_coverage_record)
+
+    p = cov_sub.add_parser("list", parents=[common], help="list coverage records")
+    p.set_defaults(func=cmd_coverage_list)
+
+    p = cov_sub.add_parser("check", parents=[common],
+                           help="verify every local falsifier has a valid coverage record")
+    p.set_defaults(func=cmd_coverage_check)
+
+    iv = sub.add_parser("interview", parents=[common],
+                        help="post-manufacture physical interview and falsifier score updates")
+    iv_sub = iv.add_subparsers(dest="interview_command", required=True, metavar="<sub>")
+    p = iv_sub.add_parser("draft", parents=[common],
+                          help="write a post-manufacture interview draft for human confirmation")
+    p.add_argument("--article", default="", help="built article hash or revision tag")
+    p.add_argument("--summary", default="", help="one-line summary of the physical build")
+    p.add_argument("--slug", default="latest", help="draft filename slug (default: latest)")
+    p.add_argument("--out", default="", help="explicit output path for the draft JSON")
+    p.add_argument("--item", action="append", default=[],
+                   help="pre-fill one claim: CLAIM:pass|fail|skipped[:cause[:detail]] (repeatable)")
+    p.set_defaults(func=cmd_interview_draft)
+
+    p = iv_sub.add_parser("confirm", parents=[common],
+                          help="seal a post-manufacture interview (human terminal only)")
+    p.add_argument("file", help="path to the interview draft JSON")
+    p.set_defaults(func=cmd_interview_confirm)
+
+    p = sub.add_parser("mark", parents=[common],
+                       help="mark a candidate as selected, proposal, not-selected, or clear "
+                            "(stored in candidates/marks.json)")
+    p.add_argument("name", nargs="?", default="", help="candidate name (omit to list marks)")
+    p.add_argument("status", nargs="?", choices=list(MARKS_VALUES), default="",
+                   help="mark to record")
+    p.set_defaults(func=cmd_mark)
 
     hook = sub.add_parser("hook", parents=[common],
                           help="the local lint hook: every move of a cand/* ref judged "

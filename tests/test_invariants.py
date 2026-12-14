@@ -563,6 +563,10 @@ def _every_status_ledger() -> tuple[Ledger, _Reg, dict, frozenset]:
         # Issue #15, D1: a pass Stale only for a channel nopekit cannot see
         # (`EVERY_STATUS_UNSEEN`, which a caller hands `compose`).
         c("K32", gates=["g.k32"]),
+        # Empirical falsifier scoring: a passing low-score gate below score_bar
+        # (Gap, low-score), and one carried provisionally by a human owner.
+        c("K33", gates=["g.k33"]),
+        c("K34", gates=["g.k34"], owner="Cy", fallback="accepted until prototype test"),
     ]
     verdicts = [
         Verdict(gate="g.k1", claims=["K1"], passed=True),
@@ -581,11 +585,15 @@ def _every_status_ledger() -> tuple[Ledger, _Reg, dict, frozenset]:
         Verdict(gate="g.k19", claims=["K19"], passed=True, unqualified=_OUTSIDE),
         Verdict(gate="g.k20", claims=["K20"], passed=True, unqualified=_OUTSIDE),
         Verdict(gate="g.k32", claims=["K32"], passed=True),
+        Verdict(gate="g.k33", claims=["K33"], passed=True),
+        Verdict(gate="g.k34", claims=["K34"], passed=True),
     ]
     reg = _Reg([gate(g) for g in ("g.k1", "g.k2", "g.k4", "g.k5", "g.k7", "g.k11", "g.k12",
-                                  "g.k16", "g.k17", "g.k18", "g.k19", "g.k20", "g.k32")])
+                                  "g.k16", "g.k17", "g.k18", "g.k19", "g.k20", "g.k32",
+                                  "g.k33", "g.k34")])
     owners = {"K15": claims_mod.Attribution("Ana", "carried on purpose"),
-              "K20": claims_mod.Attribution("Bo", "linear past the range")}
+              "K20": claims_mod.Attribution("Bo", "linear past the range"),
+              "K34": claims_mod.Attribution("Cy", "accepted until prototype test")}
     return (_ledger(*claims, verdicts=verdicts), reg, owners,
             frozenset({"g.k12"}) | EVERY_STATUS_UNSEEN)
 
@@ -633,11 +641,19 @@ class EveryUnresolvedClaimIsListed(unittest.TestCase):
     at all, and the one it did list was told to run `gap --propose`."""
 
     def _md(self, gaps=None):
+        from nopekit import scores as scores_mod
         ledger, reg, owners, stale = _every_status_ledger()
+        ledger.meta.score_bar = 40
         real = claims_mod.compositions
+        low_scores = {
+            "g.k33": scores_mod.ScoreSnapshot(score=20, prior=20, source="from-scratch"),
+            "g.k34": scores_mod.ScoreSnapshot(score=20, prior=20, source="from-scratch"),
+        }
 
         def owned(ledger_, **kw):
             kw.setdefault("owners", owners)
+            if kw.get("gate_scores") is None:
+                kw["gate_scores"] = low_scores
             return real(ledger_, **kw)
 
         patches = [mock.patch.object(claims_mod, "compositions", owned)]
@@ -673,7 +689,7 @@ class EveryUnresolvedClaimIsListed(unittest.TestCase):
 
         md, composed = self._md(gaps=needs_only)
         missing = {p.split(" ", 1)[0] for p in listing_problems(md, composed)}
-        self.assertEqual(missing, {"K7", "K8", "K9", "K10", "K19", "K23", "K24"})
+        self.assertEqual(missing, {"K7", "K8", "K9", "K10", "K19", "K23", "K24", "K33"})
 
 
 class RequiredIsSaidAsABool(unittest.TestCase):

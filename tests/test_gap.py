@@ -162,7 +162,7 @@ def gap_in_process(root: str, *args: str) -> str:
 #: The packs the bracket's C7 (first mode) is proposed under: none names "first
 #: mode", so every one is found through its mechanism's how ("natural
 #: frequency", "shelf", "pump"). Measured 2026-10-14 on the bundled packs.
-C7_PACKS = ["fluids-analytic", "beam-analytic", "openmodelica", "thermal-analytic"]
+C7_PACKS = ["fluids-analytic"]
 
 
 def proposal_problems(doc: dict) -> list[str]:

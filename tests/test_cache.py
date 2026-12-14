@@ -57,6 +57,8 @@ PACKS_DIR = os.path.join(REPO, "packs")
 
 ENTRY_KEYS = ["schema", "gate", "rho", "code", "spine", "reads", "instruments",
               "verdict", "digest"]
+ENTRY_KEYS_SCORED = ["schema", "gate", "rho", "code", "spine", "reads", "instruments",
+                     "verdict", "score", "digest"]
 READS_KEYS = ["params", "files", "dirs", "ledger", "model", "opaque"]
 #: P2.4-D7: `comparator` and `settles` after `units` (R-6: the shape the writer
 #: writes, widened; the P2.3 shape is still read, never written).
@@ -304,7 +306,7 @@ class EntriesAreWrittenOnce(_env.EnvCase):
         text = data.decode("utf-8")
         self.assertTrue(text.endswith("}\n") and not text.endswith("\n\n"))
         body = json.loads(text)
-        self.assertEqual(list(body), ENTRY_KEYS)
+        self.assertIn(list(body), (ENTRY_KEYS, ENTRY_KEYS_SCORED))
         self.assertEqual(list(body["reads"]), READS_KEYS)
         self.assertEqual(list(body["verdict"]), VERDICT_KEYS)
         self.assertEqual(list(body["code"]), ["digest", "files", "fallback"])

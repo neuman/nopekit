@@ -123,6 +123,7 @@ DESCRIBE = re.compile(r"^(?P<gate>\S+) +\[t(?P<tier>\d)(?: \S+)?\] +basis "
                       r"(?P<basis>established|sourced|model-only|undeclared) +.+$")
 SHOW_TIER = re.compile(r"^  tier (?P<tier>\d)  pack (?P<pack>\S+)  basis "
                        r"(?P<basis>established|sourced|model-only|undeclared)  entry \S*$")
+SHOW_SCORE = re.compile(r"^  score \d+/100 \(.+\)$")
 SHOW_CLAIMS = re.compile(r"^  claims: .+$")
 SHOW_RUNNABLE = re.compile(r"^  runnable here: (?:yes|NO — .+)$")
 #: P2.2: the prerequisite edge, both ways — each line only when it has an id, so
@@ -322,7 +323,8 @@ def gate_show_problems(stdout: str) -> list[str]:
         if lines[at] and not lines[at].startswith("  "):
             problems.append(f"gate show: line {at + 1} is not description text: {lines[at]!r}")
         at += 1
-    body = (("tier", SHOW_TIER, 1, 1), ("claims", SHOW_CLAIMS, 1, 1),
+    body = (("tier", SHOW_TIER, 1, 1), ("score", SHOW_SCORE, 0, 1),
+            ("claims", SHOW_CLAIMS, 1, 1),
             ("runnable", SHOW_RUNNABLE, 1, 1),
             ("prerequisites", SHOW_PREREQUISITES, 0, 1),
             ("prerequisite of", SHOW_PREREQUISITE_OF, 0, 1),

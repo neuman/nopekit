@@ -41,6 +41,7 @@ import { figureTag, figureLegends, figureStill } from "./lib/figures.js";
 import { leadOf, tallyList } from "./lib/verdict.js";
 import { themeButton, menuName } from "./lib/theme.js";
 import { paintBuild } from "./lib/banner.js";
+import { boxesForView, renderBox } from "./lib/boxes.js";
 
 /** The presentation colours of the parts popover. Six plain finishes and no
  *  status hue: no red, green or amber (a status's colours on both pages), and
@@ -710,11 +711,13 @@ function restoreTints(view, api) {
  *  summary is in the hero, and a page that says it twice is padding. */
 function storySection(doc, words) {
   const prose = doc.story || doc.intro;
-  if (!prose) return [];
+  const storyBoxes = boxesForView(doc, "marketing").filter((b) => b.section !== "specs");
+  if (!prose && !storyBoxes.length) return [];
   const headings = words.headings || {};
   return [
     headings.story ? el("h2", { text: headings.story }) : null,
-    renderProse(prose, doc, { onClaim: openClaim }),
+    prose ? renderProse(prose, doc, { onClaim: openClaim }) : null,
+    storyBoxes.length ? el("div", { class: "nk-box-grid" }, ...storyBoxes.map((b) => renderBox(b))) : null,
   ];
 }
 
@@ -726,18 +729,22 @@ function storySection(doc, words) {
  *  a plain green chip here). */
 function askedSection(doc, words) {
   const rows = doc.requirements || [];
-  if (!rows.length) return [];
+  const specBoxes = boxesForView(doc, "marketing").filter((b) => b.section === "specs");
+  if (!rows.length && !specBoxes.length) return [];
   const headings = words.headings || {};
   return [
     headings.asked ? el("h2", { text: headings.asked }) : null,
-    el("ul", { class: "mk-asked" }, ...rows.map((row) => el("li", { class: "mk-card mk-req" },
-      el("p", { class: "mk-req-text", text: row.statement || row.id }),
-      el("div", { class: "mk-req-foot" },
-        tokenChip(row.token, row.word, { errored: row.errored, marks: row.marks, notices: words.notices,
-          trace: words.trace, group: true }),
-        el("a", { class: "mk-more", href: `engineering/#requirement=${encodeURIComponent(row.id)}`,
-          text: headings.evidence || row.id })),
-      ...markNotes(row.marks, words, { group: true })))),
+    rows.length
+      ? el("ul", { class: "mk-asked" }, ...rows.map((row) => el("li", { class: "mk-card mk-req" },
+          el("p", { class: "mk-req-text", text: row.statement || row.id }),
+          el("div", { class: "mk-req-foot" },
+            tokenChip(row.token, row.word, { errored: row.errored, marks: row.marks, notices: words.notices,
+              trace: words.trace, group: true }),
+            el("a", { class: "mk-more", href: `engineering/#requirement=${encodeURIComponent(row.id)}`,
+              text: headings.evidence || row.id })),
+          ...markNotes(row.marks, words, { group: true }))))
+      : null,
+    specBoxes.length ? el("div", { class: "nk-box-grid" }, ...specBoxes.map((b) => renderBox(b))) : null,
   ];
 }
 

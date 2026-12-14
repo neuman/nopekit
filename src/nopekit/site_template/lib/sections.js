@@ -22,6 +22,7 @@ import { el } from "./dom.js";
 import { lookOf, tokenChip } from "./format.js";
 import { claimBlocks } from "./drawer.js";
 import { figureCards, disposeFigureViewers } from "./figures.js";
+import { boxesForView, renderBox } from "./boxes.js";
 
 /** A piece of prose: its notice when it is not current, then its blocks. */
 export function renderProse(prose, page, { onClaim } = {}) {
@@ -94,7 +95,30 @@ export function renderSections(page, { onClaim, build = null } = {}) {
   const words = (page && page.words) || {};
   const headings = words.headings || {};
   const rows = (page && page.claims) || {};
-  return (page.sections || []).map((sec) => {
+  const engBoxes = boxesForView(page, "engineering");
+  const placedIds = new Set();
+
+  const boardSections = (page.sections || []).map((sec) => {
+    const claimKeys = new Set(sec.claims || []);
+    const gateKeys = new Set();
+    for (const cid of claimKeys) {
+      const r = rows[cid];
+      for (const ev of (r && r.evaluators) || []) {
+        if (ev && ev.id) gateKeys.add(ev.id);
+      }
+    }
+    const boardBoxes = engBoxes.filter((b) => {
+      if (placedIds.has(b.id)) return false;
+      const about = String(b.about || "");
+      const match = about && (
+        about === sec.board
+        || about === sec.title
+        || claimKeys.has(about)
+        || gateKeys.has(about)
+      );
+      if (match) placedIds.add(b.id);
+      return match;
+    });
     const floor = el("details", { class: "floor" },
       el("summary", {}, headings.floor || "", el("span", { class: "muted", text: ` (${(sec.claims || []).length})` })),
       el("div", { class: "floor-body" }, ...(sec.claims || []).map((key) => {
@@ -121,9 +145,19 @@ export function renderSections(page, { onClaim, build = null } = {}) {
       (sec.marks || []).includes("disagree") && (words.notices || {}).disagree
         ? el("p", { class: "nk-notice tone-bad", role: "note", text: words.notices.disagree }) : null,
       ...figureCards(sec, page, { build }),
+      boardBoxes.length ? el("div", { class: "nk-box-grid" }, ...boardBoxes.map((b) => renderBox(b))) : null,
       renderProse(sec.prose, page, { onClaim }),
       floor);
   });
+
+  // Any remaining engineering boxes (choices, implications, or general visuals)
+  // sit in a clean Visuals section directly under the grounded state diagram.
+  const leftover = engBoxes.filter((b) => !placedIds.has(b.id));
+  if (!leftover.length) return boardSections;
+  const visualsSec = el("section", { class: "nk-sec", id: "visuals" },
+    el("h2", { text: "Visuals" }),
+    el("div", { class: "nk-box-grid" }, ...leftover.map((b) => renderBox(b))));
+  return [visualsSec, ...boardSections];
 }
 
 /** Next steps: one card for each milestone (what it still needs, and the

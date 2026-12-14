@@ -288,6 +288,7 @@ class ProjectMeta(Record):
     people: list[Person]         # phase 6: LAST; absent reads []; never baked into the
                                  #   page (site._UNPUBLISHED_META); read whole by a gate with
                                  #   `meta`, which no bundled or bracket gate reads
+    score_bar: int = 40          # empirical falsifier score bar (0..100); 0 disables weighing
 class Ledger(Record):           # the whole project, in memory (store.load assembles it)
     meta: ProjectMeta; claims: list[Claim]; params: list[Param]
     inputs: list[InputArtifact]; needs: list[Need]; decisions: list[Decision]
@@ -4251,6 +4252,52 @@ and the scratch keeps what finished. **Amber** runs `verdicts.sweep(record=False
 and is read back per claim against the current acceptance and evaluator digests; it
 moves no status (`claims.py` never imports this module).
 
+### `scores.py`  (deps: util)
+Empirical falsifier trust scoring: cold-start priors by sourcing tier (wrapped solver vs pack vs
+from-scratch) moved only by human post-manufacture physical outcomes, never by digital reckoning.
+```python
+SCHEMA: int; SCORES_FILE: str; DEFAULT_SCORE_BAR: int; SCORE_MIN: int; SCORE_MAX: int
+PRIOR_SOLVER_PACK: int; PRIOR_SOLVER_PROJECT: int; PRIOR_SOURCED_PACK: int; PRIOR_FROM_SCRATCH: int
+SOURCE_TIERS: tuple[str, ...]; RECEIPT_KINDS: tuple[str, ...]
+CAUSE_FALSIFIER: str; CAUSE_ASSUMPTION: str; CAUSE_MANUFACTURING: str; FAILURE_CAUSES: tuple[str, ...]
+class ScoreSnapshot: ...
+class ClaimScore: ...
+def source_tier(spec) -> tuple[str, int]
+def compute_score(prior, source, receipts, *, current_code="") -> ScoreSnapshot
+def validate_scores(doc) -> list[str]
+def read_scores(base_dir) -> dict; def write_scores(base_dir, entries) -> str
+def record_receipt(base_dir, gate_id, receipt) -> str
+def for_gate(spec, *, root=None, pack_dir=None, current_code="", ledger_track=None) -> ScoreSnapshot
+def for_registry(registry, *, root=None, ledger=None, resolution=None) -> dict[str, ScoreSnapshot]
+def claim_score(claim, verdicts, gate_scores, *, score_bar=DEFAULT_SCORE_BAR) -> ClaimScore
+def score_line(snap) -> str
+def is_model_arithmetic_only(spec, reads) -> bool
+```
+
+### `coverage.py`  (deps: util)
+Records and validates the 4-step falsifier escalation ladder (`coverage/<claim>.json`, Schema 2 E45).
+```python
+COVERAGE_DIR: str; COVERAGE_SCHEMA: int; TIERS: tuple[str, ...]
+def record_path(root, claim_id) -> str
+def validate_record(doc, *, claim_id="") -> list[str]
+def read_record(path) -> dict; def write_record(root, claim_id, doc) -> str
+def load_all(root) -> tuple[dict[str, dict], list[str]]
+def search_command_for(claim) -> str
+def validate_project(root, view, registry) -> list[str]
+```
+
+### `interview.py`  (deps: scores, store, util)
+Post-manufacture physical interview draft and confirmation flow (`nopekit interview draft|confirm`).
+```python
+INTERVIEW_SCHEMA: int; OBSERVED_VALUES: tuple[str, ...]
+def draft_path(root) -> str
+def build_draft(root, view, resolution, registry, items, *, revision="", note="") -> dict
+def validate_draft(doc) -> list[str]
+def write_draft(root, doc) -> str; def read_draft(path) -> dict
+def receipts_from_interview(doc) -> dict[str, list[dict]]
+def apply_interview(root, doc, *, confirmed_by="", now="") -> dict
+```
+
 ### `receive.py`  (deps: vcs, store, rounds, verdicts, derivation, packs, modelio, site, util)
 What Eddy's pre-receive hook says of a push (Eddy milestone 0; `docs/EDDY_CONTRACT.md`
 is the contract, with the rule table this module's `RULES` and `NOTES` are the one
@@ -4274,7 +4321,8 @@ verdict keys on it. It reaches three private `vcs` names — `_ask` (E07's diagn
 regeneration CLAUDE.md names, so a rename inside an edge cannot break the validator
 with no contract line to catch it.
 ```python
-SCHEMA = 1; KINDS = ("candidate", "evidence", "act"); AGENTS = ("designer", "reviewer")
+SCHEMA = 1; SCHEMA_LATEST = 2; SCHEMAS = (1, 2)
+KINDS = ("candidate", "evidence", "act"); AGENTS = ("designer", "reviewer")
 ACTS = ("accept-gates", "approve-print", "measure", "prefer", "publish")
 TRAILER_KEYS: tuple[str, ...]; ACT_ONLY_KEYS: tuple[str, ...]   # the closed Nope-* schema
 REQUIRED_KEYS: dict[str, tuple[str, ...]]                  # per kind: candidate, evidence
@@ -4286,6 +4334,8 @@ STATE_REL = rounds.ROUND_REL; PROJECT_REL = f"{store.NOPEKIT_DIR}/{store.PROJECT
 VERDICTS_PREFIX = f"{store.NOPEKIT_DIR}/{store.VERDICTS_NAME}/"; TRACE_PREFIX = f"{store.NOPEKIT_DIR}/{derivation.TRACE_DIR}/"
 PACKS_REL = "spec/packs.json"; SPEC_DIR = "spec/"
 SPEC_ENTRIES = ("claims", "requirements", "milestones")   # + packs.json: the spec tree
+SPEC_ENTRIES_V2 = ("claims", "requirements", "milestones", "gates", "selftest", "coverage")  # Schema 2 spec tree
+VISUAL_EXTS: tuple[str, ...]                              # verdict-bound visual file suffixes (E46)
 NOPEKIT_KEPT: tuple[str, ...]                             # the closed list under .nopekit/
 SEALED_DIRS = ("results",) + store.SEALED_KINDS           # results: sealed on write_record's own branch
 TRACE_NAME: re.Pattern                                    # derivation's two file names, mirrored for E29

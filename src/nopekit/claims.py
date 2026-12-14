@@ -346,6 +346,12 @@ class ClaimCause(StrEnum):
     AWAITING_JUDGMENT = "awaiting-judgment"
     ON_ARTICLE = "on-article"
     JUDGED = "judged"
+    # Empirical falsifier score weighing: a passing automated claim whose
+    # governing falsifier sits below the project's score_bar reads Gap
+    # (`low-score`), or Assumed (`provisional`) when a person explicitly
+    # records an attributed fallback.
+    LOW_SCORE = "low-score"
+    PROVISIONAL = "provisional"
 
 
 #: The Stale causes that wait on a person's act on an article — a new article
@@ -731,6 +737,8 @@ def compose(
     stale_gates: Collection[str] = (),
     owners: Mapping[str, Any] | None = None,
     unseen_gates: Collection[str] = (),
+    gate_scores: Mapping[str, Any] | None = None,
+    score_bar: int = 0,
 ) -> Composed:
     """Resolve one claim to its status AND the fact that set it — GLOSSARY §3's
     composition, one ladder for every kind, first match wins.
@@ -984,11 +992,21 @@ def compose(
     if carried:
         return Composed(ClaimStatus.ASSERTED, ClaimCause.FALLBACK, gates_of(outside),
                         outside[0])
-    # 8. Checked
+    # 8. Checked (weighed against empirical falsifier score when score_bar > 0)
     if terminal == Terminal.MEASUREMENT.value:
         return Composed(ClaimStatus.VERIFIED, ClaimCause.ON_ARTICLE, gates_of(mine))
     if judgment:
         return Composed(ClaimStatus.VERIFIED, ClaimCause.JUDGED, gates_of(mine))
+    if score_bar > 0 and gate_scores is not None:
+        from . import scores as _scores
+        cs = _scores.claim_score(claim, mine, gate_scores, score_bar=score_bar)
+        if cs.below_bar:
+            gov_v = next((v for v in mine if v.gate == cs.governing_gate), None)
+            if _ownership(claim, owners) is None:
+                return Composed(ClaimStatus.ASSERTED, ClaimCause.PROVISIONAL,
+                                gates_of(mine), gov_v)
+            return Composed(ClaimStatus.UNCLAIMED, ClaimCause.LOW_SCORE,
+                            gates_of(mine), gov_v)
     return Composed(ClaimStatus.PASS, ClaimCause.CHECKED, gates_of(mine))
 
 
@@ -1442,6 +1460,8 @@ def compositions(
     stale_gates: Collection[str] = (),
     owners: Mapping[str, Any] | None = None,
     unseen_gates: Collection[str] = (),
+    gate_scores: Mapping[str, Any] | None = None,
+    score_bar: int | None = None,
 ) -> dict[str, Composed]:
     """`compose` for every claim in the ledger: claim id -> `Composed`.
 
@@ -1455,13 +1475,16 @@ def compositions(
     gates_for = effective_gates(ledger, registry) if registry is not None else None
     stale_set = frozenset(stale_gates or ())
     unseen_set = frozenset(unseen_gates or ())
+    bar = (int(getattr(getattr(ledger, "meta", None), "score_bar", 0) or 0)
+           if score_bar is None else int(score_bar))
     out: dict[str, Composed] = {}
     for claim in ledger.claims:
         if gates_for is not None:
             # `replace` copies; the ledger is never mutated by a derivation.
             claim = replace(claim, gates=gates_for.get(claim.id, []))
         out[claim.id] = compose(claim, ledger.verdicts, stale=stale, stale_gates=stale_set,
-                                owners=owners, unseen_gates=unseen_set)
+                                owners=owners, unseen_gates=unseen_set,
+                                gate_scores=gate_scores, score_bar=bar)
     return out
 
 
@@ -1690,6 +1713,8 @@ def blocking(
     stale: bool = False,
     stale_gates: Collection[str] = (),
     owners: Mapping[str, Any] | None = None,
+    gate_scores: Mapping[str, Any] | None = None,
+    score_bar: int | None = None,
 ) -> list[tuple[Claim, ClaimStatus]]:
     """Critical claims whose status must stop an irreversible spend, with the reason.
 
@@ -1721,7 +1746,7 @@ def blocking(
     becomes STALE and therefore blocks — with `stale=True`, every one does.
     """
     composed = compositions(ledger, registry=registry, stale=stale, stale_gates=stale_gates,
-                            owners=owners)
+                            owners=owners, gate_scores=gate_scores, score_bar=score_bar)
     return [
         (claim, composed[claim.id].status)
         for claim in ledger.claims
@@ -1750,6 +1775,8 @@ def summarise(
     stale: bool = False,
     stale_gates: Collection[str] = (),
     owners: Mapping[str, Any] | None = None,
+    gate_scores: Mapping[str, Any] | None = None,
+    score_bar: int | None = None,
 ) -> dict[str, Any]:
     """Counts for `nopekit status` — claims and gates, nothing else.
 
@@ -1817,13 +1844,14 @@ def summarise(
     non-empty `stale_gates`.
     """
     composed = compositions(ledger, registry=registry, stale=stale,
-                            stale_gates=stale_gates, owners=owners)
+                            stale_gates=stale_gates, owners=owners,
+                            gate_scores=gate_scores, score_bar=score_bar)
     resolved = {cid: c.status for cid, c in composed.items()}
     specs = _specs(registry)
     live = coverage(ledger, registry)
     gaps = find_gaps(ledger, registry)
     blockers = blocking(ledger, registry, stale=stale, stale_gates=stale_gates,
-                        owners=owners)
+                        owners=owners, gate_scores=gate_scores, score_bar=score_bar)
 
     by_status = {s.value: 0 for s in ClaimStatus}
     for status in resolved.values():

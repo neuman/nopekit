@@ -1813,6 +1813,18 @@ class ProjectMeta(Record):
     # order and reads as `[]`. Not hidden from a gate's read of `meta` (read
     # whole, `verdicts._LEDGER_WHOLE`): no bundled or bracket gate reads `meta`.
     people: list[Person] = field(default_factory=list)
+    #: Minimum empirical falsifier score (0..100) for a passing automated claim
+    #: to read Checked rather than Gap (``low-score``) or Assumed
+    #: (``provisional``). ``0`` disables score-bar gating (legacy projects);
+    #: ``nopekit init`` sets ``40`` on new projects. Omitted from ``to_dict``
+    #: when ``0`` so legacy ``project.json`` bytes stay identical.
+    score_bar: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        out = super().to_dict()
+        if not self.score_bar:
+            out.pop("score_bar", None)
+        return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ProjectMeta":
@@ -1823,6 +1835,8 @@ class ProjectMeta(Record):
         kw = {k: v for k, v in (data or {}).items() if k in names}
         kw["people"] = [Person.from_dict(p) if isinstance(p, dict) else p
                         for p in (kw.get("people") or [])]
+        if "score_bar" in kw and kw["score_bar"] is not None:
+            kw["score_bar"] = int(kw["score_bar"])
         return cls(**kw)
 
 

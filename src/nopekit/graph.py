@@ -691,7 +691,8 @@ def _token(status: Any, errored: bool) -> str:
 
 
 def tokens(view: Any, resolution: Any, registry: Any, *,
-           composed: Mapping[str, Any] | None = None) -> Tokens:
+           composed: Mapping[str, Any] | None = None,
+           gate_scores: Mapping[str, Any] | None = None) -> Tokens:
     """The tokens of ``view`` as `status` composes it: ``composed`` defaults to
     `claims.compositions` over ``resolution``'s stale gates — never a sweep's
     overlay, so `merge` (phase 4) can recompute it without running anything."""
@@ -699,7 +700,8 @@ def tokens(view: Any, resolution: Any, registry: Any, *,
     stale = getattr(resolution, "stale_gates", frozenset())
     if composed is None:
         composed = claims.compositions(view, registry=registry, stale_gates=stale,
-                                       unseen_gates=claims.unseen_gates(resolution))
+                                       unseen_gates=claims.unseen_gates(resolution),
+                                       gate_scores=gate_scores)
     cover = claims.effective_gates(view, registry)
     claim_tokens = {cid: _token(c.status, c.errored)
                     for cid, c in sorted(composed.items(), key=lambda kv: _natural(kv[0]))}
@@ -714,16 +716,24 @@ def tokens(view: Any, resolution: Any, registry: Any, *,
     for gid in sorted((spec.id for spec in _specs(registry)), key=_natural):
         row = rows.get(gid)
         entry = getattr(row, "entry", None)
-        evaluators[gid] = {
+        ev_row: dict[str, Any] = {
             "outcome": claims.outcome_key(by_gate.get(gid)),
             "state": str(getattr(row, "state", "") or "never") if row is not None else "never",
             "current": bool(row is not None and row.fresh and gid not in stale),
             "entry": entry.name if entry is not None else None}
+        snap = (gate_scores or {}).get(gid)
+        if snap is not None:
+            ev_row["score"] = snap.score if hasattr(snap, "score") else snap.get("score")
+            ev_row["source"] = snap.source if hasattr(snap, "source") else snap.get("source")
+        elif entry is not None and isinstance(getattr(entry, "score", None), Mapping):
+            ev_row["score"] = entry.score.get("score")
+            ev_row["source"] = entry.score.get("source")
+        evaluators[gid] = ev_row
     milestones = {m.id: ("ready" if claims.unresolved(view, composed, m).ready else "not-ready")
                   for m in sorted(getattr(view, "milestones", None) or (),
                                   key=lambda m: _natural(m.id))}
     readiness = "ready" if claims.unresolved(view, composed).ready else "not-ready"
-    summary = claims.summarise(view, registry, stale_gates=stale)
+    summary = claims.summarise(view, registry, stale_gates=stale, gate_scores=gate_scores)
     counts = {**{k: int(v) for k, v in summary["counts"].items()},
               "errored": int(summary["errored"])}
     by_id = {c.id: c for c in getattr(view, "claims", None) or ()}

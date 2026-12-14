@@ -2787,6 +2787,10 @@ def _parse_project(raw: bytes, label: str) -> ProjectMeta:
     found = people_problem(body.get("people"), label)
     if found:
         raise NopekitError(found)
+    if "score_bar" in body and body["score_bar"] is not None:
+        sb = body["score_bar"]
+        if isinstance(sb, bool) or not isinstance(sb, int) or not (0 <= sb <= 100):
+            raise NopekitError(f'{label}: "score_bar" must be an integer 0..100, not {sb!r}')
     try:
         return ProjectMeta.from_dict(body)
     except (TypeError, ValueError) as exc:

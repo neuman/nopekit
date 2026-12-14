@@ -53,12 +53,43 @@ def _say(message: dict) -> None:
     sys.stdout.flush()
 
 
+def _project_venv_python(cwd: str) -> str | None:
+    """Return the project's ``.venv/bin/python`` (or ``venv/bin/python``) when
+    ``cwd`` is inside a nopekit project that has one, else ``None``."""
+    cur = os.path.abspath(cwd)
+    while True:
+        if os.path.isfile(os.path.join(cur, ".nopekit", "project.json")):
+            for name in (".venv", "venv"):
+                for sub in (("bin", "python"), ("bin", "python3"), ("Scripts", "python.exe")):
+                    cand = os.path.join(cur, name, *sub)
+                    if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                        return cand
+            return None
+        if os.path.exists(os.path.join(cur, ".git")):
+            return None
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return None
+        cur = parent
+
+
 def run(argv: list | None = None) -> int:
     """`cli.main(["round", "--hook"])`, which prints its one JSON object and
     returns 0; anything that escapes it, or stops nopekit importing, becomes
     one ``systemMessage`` line. Always 0: Claude Code and Codex read exit 2 as
     "block". With ``--cursor``, that object's message goes to stderr instead."""
     argv = sys.argv[1:] if argv is None else argv
+    if os.environ.get("NOPEKIT_STOP_REEXEC") != "1":
+        venv_py = _project_venv_python(os.getcwd())
+        if venv_py and os.path.realpath(venv_py) != os.path.realpath(sys.executable):
+            import subprocess
+            env = dict(os.environ)
+            env["NOPEKIT_STOP_REEXEC"] = "1"
+            try:
+                proc = subprocess.run([venv_py, os.path.abspath(__file__), *argv], env=env, check=False)
+                return 0 if proc.returncode == 0 else 0
+            except OSError:
+                pass
     if "--cursor" not in argv:
         return _round()
     import io

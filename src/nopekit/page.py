@@ -202,7 +202,15 @@ RECORD_KEYS = frozenset({
     # record as a view's title is.
     "spec", "style", "field", "shape", "width", "series", "align", "baseline",
     # review of P2: a log axis's number ``format`` and a band end's ``orient``
-    "format", "orient"})
+    "format", "orient",
+    # empirical falsifier scores: baked numeric/token metadata (never words)
+    "score", "prior", "builds", "confirmations", "contradictions", "false_alarms",
+    "prior_builds", "prior_contradictions", "code_digest", "governing_gate",
+    "below_bar", "bar", "score_bar",
+    # viewer-agnostic visual boxes (site/boxes/<id>/box.json) & baked verdict gauges
+    "boxes", "thumbnail", "aspect", "about", "section",
+    "gauges", "tone", "measured_text", "axis_lo_text", "axis_hi_text",
+    "measured_pos", "limit_pos", "limit_hi_pos", "ok_lo", "ok_hi"})
 
 
 class Board(NamedTuple):
@@ -2344,6 +2352,8 @@ _SETTLE: dict[str, tuple[str | None, tuple[str, ...]]] = {
     "unseen": ("unseen", ("nopekit check{tier_flag}",)),
     "outside-context": ("outside", ("nopekit why {id}",)),
     "fallback": ("outside", ("nopekit why {id}",)),
+    "low-score": ("low_score", ("nopekit gap --propose",)),
+    "provisional": ("owned", ("nopekit gap",)),
     "no-evaluator": ("find", ("nopekit gap --propose",)),
     "no-owner": ("owner", ("nopekit claim physical {id} assume",)),
     "owner-unattributed": ("owner", ("nopekit claim physical {id} assume",)),
@@ -3342,12 +3352,101 @@ def _amber_items(found: Any) -> list[dict]:
     return items
 
 
+_IMAGE_EXTS: tuple[str, ...] = (".png", ".svg", ".jpg", ".jpeg", ".webp")
+
+
+def _slug_id(prefix: str, raw: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
+    return f"{prefix}-{slug[:34]}" if slug else f"{prefix}-0"
+
+
+def _verdict_gauge(row: Mapping[str, Any], claim: Any, outcome: str) -> dict | None:
+    """Deterministic measured-vs-limit plot coordinates baked from one ran
+    falsifier's floor row: normalized 0..1 positions and pass-band so the
+    browser draws SVG primitives with zero calculation (Invariant 14)."""
+    if outcome not in ("pass", "fail"):
+        return None
+    measured = row.get("measured")
+    if not _finite_number(measured):
+        return None
+    acc = getattr(claim, "acceptance", None)
+    if row.get("compared") and acc is not None and _finite_number(getattr(acc, "limit", None)):
+        limit = acc.limit
+        comp = _comparator(acc)
+        limit_hi = getattr(acc, "limit_hi", None)
+        units = str(getattr(acc, "units", "") or row.get("units") or "").strip()
+    else:
+        limit = row.get("limit")
+        comp = str(row.get("comparator") or "").strip()
+        limit_hi = row.get("limit_hi")
+        units = str(row.get("units") or "").strip()
+    if not _finite_number(limit):
+        return None
+    measured_f = float(measured)
+    limit_f = float(limit)
+    has_hi = comp == "between" and _finite_number(limit_hi)
+    limit_hi_f = float(limit_hi) if has_hi else None
+    pts = [measured_f, limit_f] + ([limit_hi_f] if limit_hi_f is not None else [])
+    lo_raw, hi_raw = min(pts), max(pts)
+    if lo_raw >= 0.0 and (hi_raw == 0.0 or lo_raw <= hi_raw * 0.65):
+        lo_raw = 0.0
+    span = hi_raw - lo_raw
+    if span <= 0.0:
+        pad = abs(hi_raw) * 0.25 if hi_raw != 0.0 else 1.0
+    else:
+        pad = span * 0.18
+    axis_lo = 0.0 if (lo_raw == 0.0 and min(pts) >= 0.0) else lo_raw - pad
+    axis_hi = hi_raw + pad
+    if axis_hi <= axis_lo:
+        axis_hi = axis_lo + 1.0
+
+    def _pos(val: float) -> float:
+        t = (val - axis_lo) / (axis_hi - axis_lo)
+        return round(max(0.04, min(0.96, 0.04 + 0.92 * t)), 4)
+
+    m_pos = _pos(measured_f)
+    l_pos = _pos(limit_f)
+    lh_pos = _pos(limit_hi_f) if limit_hi_f is not None else None
+    if comp in ("<=", "<"):
+        ok_lo, ok_hi = 0.0, l_pos
+    elif comp in (">=", ">"):
+        ok_lo, ok_hi = l_pos, 1.0
+    elif comp == "between" and lh_pos is not None:
+        ok_lo, ok_hi = min(l_pos, lh_pos), max(l_pos, lh_pos)
+    elif comp == "==":
+        ok_lo, ok_hi = round(max(0.0, l_pos - 0.03), 4), round(min(1.0, l_pos + 0.03), 4)
+    else:
+        ok_lo, ok_hi = 0.0, l_pos
+
+    u_sfx = f" {units}" if units else ""
+    if comp == "between" and limit_hi_f is not None:
+        lim_text = f"{_num(limit_f)}..{_num(limit_hi_f)}{u_sfx}"
+    else:
+        lim_text = f"{comp} {_num(limit_f)}{u_sfx}".strip()
+    return {
+        "gate": str(row.get("gate") or ""),
+        "tone": "good" if outcome == "pass" else "bad",
+        "comparator": comp,
+        "measured_text": f"{_num(measured_f)}{u_sfx}",
+        "limit_text": lim_text,
+        "axis_lo_text": f"{_num(axis_lo)}{u_sfx}",
+        "axis_hi_text": f"{_num(axis_hi)}{u_sfx}",
+        "measured_pos": m_pos,
+        "limit_pos": l_pos,
+        "limit_hi_pos": lh_pos,
+        "ok_lo": round(ok_lo, 4),
+        "ok_hi": round(ok_hi, 4),
+        "value_text": str(row.get("value_text") or ""),
+    }
+
+
 def bake_page(root: str, view: Any, lay: Layout, built: Any, toks: Any,
               composed: Mapping[str, Any], *, registry: Any = None,
               payload: Mapping[str, Any] | None = None, plan: Iterable[Evidence] = (),
               records_digest: str = "", resolution_digest: str = "",
               amber: Mapping[str, Any] | None = None,
               figures: Iterable[BoundFigure] = (),
+              boxes: Iterable[Mapping[str, Any]] = (),
               warnings: list[str] | None = None) -> dict:
     """``page.json`` (SPEC 28, 30): the outline's data, every claim's floor
     row once (the floor and the drawer read it), the next steps and the
@@ -3376,6 +3475,40 @@ def bake_page(root: str, view: Any, lay: Layout, built: Any, toks: Any,
     first_milestone = sorted((m for m in getattr(view, "milestones", None) or ()),
                              key=lambda m: _natural(m.id))
     figures = list(figures or ())
+    baked_boxes = [dict(b) for b in (boxes or ()) if isinstance(b, Mapping)]
+    seen_box_ids = {str(b.get("id") or "") for b in baked_boxes}
+    view_gates_by_box: dict[str, set[str]] = {}
+    for item in plan:
+        if item.href and not item.missing and item.href.lower().endswith(_IMAGE_EXTS):
+            bid = _slug_id("ev", f"{item.gate}-{item.name}")
+            if bid not in seen_box_ids:
+                seen_box_ids.add(bid)
+                baked_boxes.append({
+                    "id": bid, "kind": "image", "view": "engineering",
+                    "section": "claims", "about": item.gate,
+                    "title": f"{item.gate}: {item.name}",
+                    "src": item.href, "thumbnail": item.href,
+                    "detail": "", "aspect": "4/3",
+                })
+    for v in payload.get("views") or ():
+        if not isinstance(v, Mapping):
+            continue
+        if str(v.get("kind") or "") != "image" or not v.get("src"):
+            continue
+        vgates = [str(g) for g in (v.get("gates") or ()) if isinstance(g, str) and g]
+        if not vgates:
+            continue
+        bid = _slug_id("view", str(v.get("id") or ""))
+        if bid not in seen_box_ids:
+            seen_box_ids.add(bid)
+            view_gates_by_box[bid] = set(vgates)
+            baked_boxes.append({
+                "id": bid, "kind": "image", "view": "engineering",
+                "section": "claims", "about": vgates[0],
+                "title": str(v.get("title") or v.get("id") or ""),
+                "src": str(v.get("src")), "thumbnail": str(v.get("src")),
+                "detail": str(v.get("description") or ""), "aspect": "4/3",
+            })
     covered = gate_cover(cover)
 
     claims_out: dict[str, dict] = {}
@@ -3399,6 +3532,7 @@ def bake_page(root: str, view: Any, lay: Layout, built: Any, toks: Any,
             evaluators.append({
                 "id": gid, "basis": basis,
                 "basis_word": said["basis"].get(basis, said["basis"]["undeclared"]),
+                "score": row.get("score"),
                 "outcome": outcome, "outcome_word": _outcome_word(outcome),
                 "order": int(row.get("order", len(vrows))) if row else len(vrows),
                 "current": bool(row.get("fresh")) if row else False,
@@ -3420,6 +3554,15 @@ def bake_page(root: str, view: Any, lay: Layout, built: Any, toks: Any,
             physical = {"counts": bool(facts["counts"]), "token": facts["token"],
                         "word": facts["word"], "why": facts["why"],
                         "recorded": facts["recorded"], "heading": facts["heading"]}
+        from . import scores as _scores
+        ev_score_map = {
+            e["id"]: _scores.ScoreSnapshot.from_dict(e["score"])
+            for e in evaluators if isinstance(e.get("score"), Mapping)
+        }
+        claim_bar = int(getattr(meta, "score_bar", 0) or 0)
+        cscore = (_scores.claim_score(claim, getattr(view, "verdicts", ()), ev_score_map,
+                                      score_bar=claim_bar).to_dict()
+                  if ev_score_map else None)
         claims_out[cid] = {
             "id": cid, "statement": claim.statement,
             "claim_kind": str(getattr(claim.kind, "value", claim.kind)),
@@ -3428,6 +3571,7 @@ def bake_page(root: str, view: Any, lay: Layout, built: Any, toks: Any,
             "requirements": list(getattr(claim, "requirements", None) or ()),
             "token": token, "word": _word(token), "errored": token == "errored",
             "marks": list(marks.get(cid) or ()), "hint": said["hint"][token],
+            "score": cscore,
             "cause": str(found.cause.value), "cause_text": said["cause"][
                 "failed_unseen" if found.cause is ClaimCause.FAILED
                 and found.verdict is not None
@@ -3464,6 +3608,36 @@ def bake_page(root: str, view: Any, lay: Layout, built: Any, toks: Any,
                 warnings=warnings))
         claims_out[cid]["figures"] = shown
         claims_out[cid]["binding_text"] = binding_text(shown)
+        gate_ids_for_claim = {ev["id"] for ev in evaluators}
+        ev_outcome_by_gate = {ev["id"]: ev["outcome"] for ev in evaluators}
+        claim_floor = list(floor.get(cid, ()))
+        compared_gates_here = {
+            str(frow.get("gate") or "") for frow in claim_floor if frow.get("compared")
+        }
+        all_claim_boxes = [
+            b for b in baked_boxes
+            if str(b.get("about") or "") in ({cid} | gate_ids_for_claim)
+            or bool(view_gates_by_box.get(str(b.get("id") or ""), set()) & gate_ids_for_claim)
+        ]
+        if compared_gates_here:
+            focused_boxes = [
+                b for b in all_claim_boxes
+                if str(b.get("about") or "") in ({cid} | compared_gates_here)
+                or bool(view_gates_by_box.get(str(b.get("id") or ""), set()) & compared_gates_here)
+            ]
+            claims_out[cid]["boxes"] = focused_boxes or all_claim_boxes
+        else:
+            claims_out[cid]["boxes"] = all_claim_boxes
+        gauge_rows = (
+            [frow for frow in claim_floor if frow.get("compared")]
+            if compared_gates_here else claim_floor
+        )
+        gauges = []
+        for frow in gauge_rows:
+            g = _verdict_gauge(frow, claim, ev_outcome_by_gate.get(str(frow.get("gate") or ""), "unrun"))
+            if g is not None:
+                gauges.append(g)
+        claims_out[cid]["gauges"] = gauges
 
     sections = []
     for board in lay.boards:
@@ -3580,6 +3754,7 @@ def bake_page(root: str, view: Any, lay: Layout, built: Any, toks: Any,
         "decisions": decisions,
         "decisions_more": decisions_more,
         "losers": losers,
+        "boxes": baked_boxes,
         "next": {"milestones": groups, "project": project, "open": open_steps,
                  "rebuild": rebuild, "prose": None},
         "words": words_block(),

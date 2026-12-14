@@ -172,11 +172,11 @@ def command_table_problems(skill: str, subcommands: set[str]) -> list[str]:
     return out
 
 
-#: The skill's sections, in the order a first session meets them (SPEC 37 with 21).
+#: The skill's sections, in the order a first session meets them (5-phase workflow).
 SKILL_HEADINGS = ("# nopekit", "## Make it runnable", "## 1. Interview first",
-                  "## 2. First light and the live site", "## 3. Claims and boards",
-                  "## 4. The loop", "## 5. Rounds", "## Rules that must not bend",
-                  "## Commands", "## Reference")
+                  "## 2. Claims and test rig", "## 3. Model, iterate and live site",
+                  "## 4. Publish and rounds", "## 5. Post-manufacture interview",
+                  "## Rules that must not bend", "## Commands", "## Reference")
 
 
 class TheStopHookIsDeclared(unittest.TestCase):
@@ -401,20 +401,16 @@ class TheSkillTeachesTheFirstSession(unittest.TestCase):
         self.assertNotIn("lenses: `nopekit packs show", skill)
 
     def test_the_live_site_detaches_and_the_map_is_drawn(self):
-        """The acceptance run after phase 3b: the agent ran `site serve --watch` as a
-        background task (there one lives at most two hours, and under `claude -p` it
-        keeps the turn from ending), wrote boards only (every choice drew in one
-        generated zone, every shared value under its raw name), and kept its own
-        files in directories a round's closed list never staged."""
+        """The live site detaches (never a background task), the map draws
+        boards/zones/stations, and rounds commit what git does not ignore."""
         skill = _read("skills/nopekit/SKILL.md")
-        first_light = skill[skill.index("## 2. First light"):skill.index("## 3. Claims")]
-        self.assertIn("nopekit site serve --watch --detach", first_light)
-        self.assertIn("background task", first_light)
-        claims = skill[skill.index("## 3. Claims"):skill.index("## 4. The loop")]
+        model_sec = skill[skill.index("## 3. Model"):skill.index("## 4. Publish")]
+        self.assertIn("nopekit site serve --watch --detach", model_sec)
+        self.assertIn("background task", model_sec)
         for said in ("groups/<id>.json", '"kind": "board"', "`zone`", "`station`",
                      "nopekit site build"):
-            self.assertIn(said, claims)
-        commits = skill[skill.index("## 5. Rounds"):skill.index("**Before your turn ends:**")]
+            self.assertIn(said, model_sec)
+        commits = skill[skill.index("## 4. Publish"):skill.index("**Before your turn ends:**")]
         for said in ("git does not ignore", "named like a", ".gitignore"):
             self.assertIn(said, commits)
         table = skill[skill.index("## Commands"):]

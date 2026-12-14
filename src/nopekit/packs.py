@@ -1457,6 +1457,9 @@ def validate(pack_dir: str, *, tier: int = Tier.BUILD,
 
     problems.extend(_view_problems(pack_dir, dirname, manifest,
                                    registered if (loaded or not gate_files) else None))
+    if loaded:
+        from . import scores as _scores
+        problems.extend(_scores.validate_scores(pack_dir, specs))
 
     # SPEC 38: every bundled evaluator says where its verdict's logic comes
     # from; any other pack's undeclared one shows as undeclared, said here.
@@ -2345,8 +2348,13 @@ def score(need: Need, manifest: PackManifest, *, how: str = "") -> float:
     # that names the quantity); a whole-phrase bonus on `how` (prose almost
     # never equals a `settles` phrase). With `how=""` every score is what it was.
     h_tokens = _tokens(how) - q_tokens - c_tokens
-    total += 1.0 * len(h_tokens & settles_tokens)
-    total += 0.5 * len(h_tokens & class_tokens)
+    prose_score = 1.0 * len(h_tokens & settles_tokens) + 0.5 * len(h_tokens & class_tokens)
+    # Require either a direct quantity/class overlap OR >= 1.5 prose overlap so
+    # an incidental single prose word (e.g. "fit" or "drain") does not suggest
+    # an unrelated domain pack like pcb-kicad.
+    if total == 0.0 and prose_score < 1.5:
+        return 0.0
+    total += prose_score
 
     return total
 

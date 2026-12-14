@@ -188,8 +188,8 @@ class TheContractIsTheRuleTable(unittest.TestCase):
         self.assertEqual(problems, [], "one test_E##_/test_N##_ method per id, no more, no less")
 
     def test_rules_are_in_evaluation_order(self):
-        self.assertEqual([r.id for r in receive.RULES], [f"E{i:02d}" for i in range(1, 45)])
-        self.assertEqual([n.id for n in receive.NOTES], [f"N{i:02d}" for i in range(1, 5)])
+        self.assertEqual([r.id for r in receive.RULES], [f"E{i:02d}" for i in range(1, 47)])
+        self.assertEqual([n.id for n in receive.NOTES], [f"N{i:02d}" for i in range(1, 6)])
         for rule in receive.RULES + receive.NOTES:
             with self.subTest(rule=rule.id):
                 self.assertTrue(_normal(rule.message).startswith(rule.id + " "),
@@ -243,8 +243,10 @@ class TheContractIsTheRuleTable(unittest.TestCase):
         self.assertEqual(receive.EVIDENCE_ADDS, (receive.VERDICTS_PREFIX, receive.TRACE_PREFIX))
         self.assertEqual(receive.EVIDENCE_ADDS, tuple(rounds.ROUND_NAMED_BY_NOPEKIT))
         self.assertEqual(receive.STATE_REL, f"{store.NOPEKIT_DIR}/{rounds.ROUND_NAME}")
+        from nopekit import scores
         self.assertEqual(set(receive.NOPEKIT_KEPT),
                          {store.PROJECT_NAME, ".gitignore", rounds.ROUND_NAME,
+                          scores.SCORES_FILE,
                           f"{store.VERDICTS_NAME}/", f"{derivation.TRACE_DIR}/"})
         self.assertEqual(receive.SEALED_DIRS, ("results",) + tuple(store.SEALED_KINDS))
         self.assertIn("results", store.RECORD_DIRS)
@@ -1076,8 +1078,8 @@ class TrailersAreAClosedSchema(_Pushes):
         work = self._work()
         bare = self._bare(work)
         missing = self._commit(work, subject="no schema", lines=trailers(schema=None))
-        newer = self._commit(work, subject="schema 2", lines=trailers(name="D.3", schema="2"))
-        # Not 1, in three spellings `str.isdigit` takes for a number: a
+        newer = self._commit(work, subject="schema 3", lines=trailers(name="D.3", schema="3"))
+        # Not 1 or 2, in three spellings `str.isdigit` takes for a number: a
         # superscript two (`int` raised, and the hook crashed), an Arabic-Indic
         # one (`int` read 1, and the commit landed) — review of milestone 0 —
         # and a zero-padded 1.
@@ -1086,13 +1088,13 @@ class TrailersAreAClosedSchema(_Pushes):
                   for i, said in enumerate(("²", "١", "01"))}
         lines = self._line(work, bare, "HEAD", "x")
         self._has(lines, f"E17 {missing[:12]}: Nope-Schema is missing; a commit that claims a kind "
-                         "carries Nope-Schema: 1")
-        self._has(lines, f"E17 {newer[:12]}: Nope-Schema: 2 is newer than this server reads (1); "
-                         "push with Nope-Schema: 1")
+                         "carries Nope-Schema: 1 or 2")
+        self._has(lines, f"E17 {newer[:12]}: Nope-Schema: 3 is newer than this server reads (2); "
+                         "push with Nope-Schema: 1 or 2")
         for said, sha in others.items():
             with self.subTest(said=said):
-                self._has(lines, f'E17 {sha[:12]}: Nope-Schema: "{said}" is not 1; a commit that '
-                                 "claims a kind carries Nope-Schema: 1")
+                self._has(lines, f'E17 {sha[:12]}: Nope-Schema: "{said}" is not 1 or 2; a commit '
+                                 "that claims a kind carries Nope-Schema: 1 or 2")
 
     def test_E18_a_kind_missing_or_outside_the_set(self):
         work = self._work()
@@ -1348,8 +1350,9 @@ class TheTreeIsPlain(_Pushes):
         for rel in unkept:
             with self.subTest(path=rel):
                 self._has(lines, where + f"{rel} is not a path nopekit keeps under .nopekit/ "
-                                         "(project.json, .gitignore, round.json, verdicts/, trace/); "
-                                         "pin a pack in spec/packs.json instead of committing it")
+                                         "(project.json, .gitignore, round.json, scores.json, "
+                                         "verdicts/, trace/); pin a pack in spec/packs.json "
+                                         "instead of committing it")
 
     def test_E29_a_path_under_verdicts_or_trace_that_is_not_an_entry(self):
         work = self._work()
@@ -1834,6 +1837,18 @@ class ACandidateMayChangeAnythingButTheCache(_Pushes):
                          f"holds two outcomes at rho {doc['rho'][:12]}; the resolver reads that as an "
                          "error and the page shows the contradiction, not either outcome")
 
+    def test_N05_model_arithmetic_only_is_a_note(self):
+        work = self._work()
+        bare = self._bare(work)
+        sha = self._commit(work, subject="schema 2 param-only check",
+                           lines=trailers(name="D.2", schema="2"), amend=True)
+        lines = self._line(work, bare, sha, "n05")
+        self.assertTrue(
+            any(line.startswith(f"N05 {sha[:12]} (candidate D.2):") and "ctx.params only" in line
+                for line in lines),
+            f"expected N05 circularity note for Schema-2 project-local param-only gate, got: {lines}",
+        )
+
 
 class AnEvidenceCommitAddsOnlyEvidence(_Pushes):
     """E36: an evidence commit adds under the cache and the trace and rewrites
@@ -2079,6 +2094,52 @@ class TheStateFileIsTheTreesOwn(_Pushes):
         self._has(lines, f"E41 {below[:12]} (evidence): .nopekit/round.json reads unreadable (round "
                          "-7 is not an integer >= 1); run nopekit round and commit what it writes")
         self._has_no(lines, "E44 ")
+
+    def test_E45_schema2_requires_coverage_for_local_falsifier(self):
+        work = self._work()
+        bare = self._bare(work)
+        # Push the bracket (which uses project-local gates) as Nope-Schema: 2 without coverage/
+        sha = self._commit(work, subject="schema 2 without coverage",
+                           lines=trailers(name="D.2", schema="2"), amend=True)
+        lines = self._line(work, bare, sha, "s2")
+        self.assertTrue(
+            any(line.startswith(f"E45 {sha[:12]} (candidate D.2):") for line in lines),
+            f"expected E45 on Schema-2 candidate lacking coverage/<claim>.json, got: {lines}",
+        )
+
+    def test_E46_schema2_requires_verdict_bound_visual_for_local_falsifier(self):
+        work = self._work()
+        bare = self._bare(work)
+        # Push the bracket as Nope-Schema: 2 without bound figures or visual verdict evidence -> E46
+        sha = self._commit(work, subject="schema 2 without visuals",
+                           lines=trailers(name="D.2", schema="2"), amend=True)
+        lines = self._line(work, bare, sha, "s2vis")
+        self.assertTrue(
+            any(line.startswith(f"E46 {sha[:12]} (candidate D.2):") for line in lines),
+            f"expected E46 on Schema-2 candidate lacking falsifier visuals, got: {lines}",
+        )
+        # Add bound figure sidecars matching every ran local gate's verdict entry -> E46 clears
+        vroot = os.path.join(work, ".nopekit", "verdicts")
+        for gate in sorted(os.listdir(vroot)):
+            gdir = os.path.join(vroot, gate)
+            if not os.path.isdir(gdir):
+                continue
+            for fname in sorted(os.listdir(gdir)):
+                if not fname.endswith(".json") or fname.startswith("control-"):
+                    continue
+                entry_name = fname[:-5]
+                fdir = os.path.join(work, "site", "assets", "figures", gate, entry_name)
+                os.makedirs(fdir, exist_ok=True)
+                with open(os.path.join(fdir, "plot.view.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"schema": 1, "view": "plot", "gate": gate, "entry": entry_name}, fh)
+        self._git(["add", "-f", "site/assets/figures"], work)
+        sha2 = self._commit(work, subject="schema 2 with bound figure sidecars",
+                            lines=trailers(name="D.2", schema="2"), amend=True)
+        lines2 = self._line(work, bare, sha2, "s2vis-ok")
+        self.assertFalse(
+            any(line.startswith("E46 ") for line in lines2),
+            f"expected E46 to clear once bound figure sidecars are committed, got: {lines2}",
+        )
 
     def test_what_the_hook_cannot_see(self):
         """The milestone-0 limit, pinned (brief §11): a forged round record

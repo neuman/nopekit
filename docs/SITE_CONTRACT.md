@@ -1252,6 +1252,14 @@ The outline's data (SPEC 28, 30), baked by `page.bake_page` and `page.bake_prose
                   "errored": false, "marks": [], "tally": [...],
                   "claims": ["C1", "C2", "C3", "C6"], "prose": <prose> | null } ],
   "claims": { "C1": <floor row> },
+  // Each claim floor row also carries baked falsifier visuals and empirical score fields:
+  //   `score`: { `score`, `prior`, `source`, `builds`, `confirmations`, `contradictions`,
+  //              `false_alarms`, `prior_builds`, `prior_contradictions`, `code_digest`,
+  //              `governing_gate`, `below_bar`, `bar` } | null
+  //   `boxes`: linked visual boxes/evidence cards for this claim or its evaluators
+  //   `gauges`: [ { `gate`, `tone`, `comparator`, `measured_text`, `limit_text`,
+  //                 `axis_lo_text`, `axis_hi_text`, `measured_pos`, `limit_pos`,
+  //                 `limit_hi_pos`, `ok_lo`, `ok_hi`, `value_text` } ]
   "next": { "milestones": [ <step group> ], "project": <step group> | null,
             "open": [ <step> ], "rebuild": [ { "article": "<12 hex>", "claims": ["C5"],
             "text": "..." } ], "prose": <prose> | null },
@@ -1260,6 +1268,9 @@ The outline's data (SPEC 28, 30), baked by `page.bake_page` and `page.bake_prose
                       "claims": ["C1", "C2", "C3", "C6"] } ],
   "decisions": [ <decision row> ], "decisions_more": "",
   "losers": [ <value row> ],
+  "boxes": [ { "id": "...", "kind": "image|video|custom", "view": "engineering|marketing|both",
+               "section": "claims|story|specs", "about": "<claim-or-gate>", "title": "...",
+               "src": "...", "thumbnail": "...", "detail": "...", "aspect": "4/3" } ],
   "words": { "tokens": { "failing": { "word", "term", "hint" } }, "lanes": {...},
              "kinds": {...}, "by": {...}, "basis": {...}, "outcome": {...},
              "headings": {...}, "notices": {...}, "ready": {...},

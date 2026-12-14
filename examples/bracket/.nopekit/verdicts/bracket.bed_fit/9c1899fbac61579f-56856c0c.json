@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "gate": "bracket.bed_fit",
-  "rho": "059967426c9e45a7855b81aa5ad6728af78b87240566e2184a38bfc197f49f32",
+  "rho": "9c1899fbac61579feb0ad858b2f5d6a11ca21c14f012a295e947fcdc1d703291",
   "code": {
     "digest": "9fdf57d7941a26cf0a8a9f07382ac77dc910b1614e5dfda32faf1ddb5cf56850",
     "files": [
@@ -9,7 +9,7 @@
     ],
     "fallback": ""
   },
-  "spine": "b9c5046a0430346c084cc073ce23a13dab1788c34c118bdc75b3a3aabc9cee29",
+  "spine": "8b256a84b2a662115bb0d62c19bc60ec0ff4e37927e87d9df73eaac24a2a8f74",
   "reads": {
     "params": [
       [
@@ -75,5 +75,17 @@
     "tier": 0,
     "pack": ""
   },
-  "digest": "4798346fe5b3ee6c29d79ded4023afa91f73910fed97addb0e40f810fe3e7916"
+  "score": {
+    "score": 20,
+    "prior": 20,
+    "source": "from-scratch",
+    "builds": 0,
+    "confirmations": 0,
+    "contradictions": 0,
+    "false_alarms": 0,
+    "prior_builds": 0,
+    "prior_contradictions": 0,
+    "code_digest": "9fdf57d7941a26cf0a8a9f07382ac77dc910b1614e5dfda32faf1ddb5cf56850"
+  },
+  "digest": "6a7dc08c3d44ece745ef37b4ab75d777a50a4eefaf4ae4b9da55159031ff0b32"
 }
