@@ -1161,6 +1161,7 @@ NOT_A_STATUS_RENDERER: dict[tuple[str, ...], str] = {
     ("site", "serve"): "serves the files `site build` wrote; the page is held through "
                        "`site init` and `site build` above",
     ("site", "vendor"): "downloads the page's libraries",
+    ("site", "reel"): "films the baked page's own chips and words, which `site build`'s run renders",
     ("site", "status"): "prints whether the site is built and current, and counts",
     # Architecture phase 5: the stamp prints the as_of it wrote (a digest of
     # tokens, never a word for one), and the badge a README block.

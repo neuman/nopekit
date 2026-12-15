@@ -1719,6 +1719,7 @@ _NON_SHIM: tuple[tuple[tuple[str, ...], bool], ...] = (
     (("init",), False),
     (("report", "--write"), True), (("model", "--write"), True),
     (("site", "init"), True), (("site", "build"), True), (("site", "status"), False),
+    (("site", "reel", "--dry-run"), False),
     # P2.5b (rows added, never removed): the milestone list, the boundary's dry
     # run — which re-runs the evaluators and writes only ignored scratch — and
     # the milestone's report.

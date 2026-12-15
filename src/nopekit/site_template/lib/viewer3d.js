@@ -16,6 +16,7 @@
 // is not a debugging tool.
 
 import { el, mount } from "./dom.js";
+import { poseHooks } from "./pose.js";
 
 let cached = null;
 
@@ -795,6 +796,8 @@ export function createViewer({ host, view, onSelect, onReady, onError, onProgres
   }
 
   const api = {
+    /** `frameOf`, `setPose` and `ghostExcept`, which `nopekit site reel` drives. */
+    ...poseHooks(() => ({ THREE, renderer, scene, camera, root, nodesFor })),
     get ready() { return state.ready; },
     get movers() { return state.order.slice(); },
     /** Whether there is anything to explode. `movers` falls back to the node

@@ -124,6 +124,7 @@ __all__ = [
     "VCS_TIMEOUT_S",
     "is_repo",
     "git_head",
+    "remote_url",
     "ls_files",
     "ignored",
     "ident",
@@ -321,6 +322,14 @@ def git_head(root: str | os.PathLike[str]) -> str | None:
     ``None`` outside a repository, before the first commit, or on any failure."""
     oid = _text(_git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]))
     return oid if oid and _HEX_OID.match(oid) else None
+
+
+def remote_url(root: str | os.PathLike[str], name: str = "origin") -> str | None:
+    """The URL of the remote ``name``, as git would fetch it; ``None`` without
+    one, outside a repository, or on any failure. It may hold a password: a
+    caller that shows it takes the host and the path alone
+    (`reel.public_address`)."""
+    return _text(_git(root, ["remote", "get-url", name])) or None
 
 
 def ls_files(root: str | os.PathLike[str], relpaths: Iterable[str], *,

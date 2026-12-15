@@ -256,6 +256,8 @@ INVARIANT_CLASSES: dict[int, str | list[str]] = {
          # The template side: no page script computes a status, a margin, a
          # reading order or an age.
          "test_site_truth.TheBrowserComputesNoTruth",
+         # The reel: a video filmed from the site says what the site says.
+         "test_reel.TheReelSaysWhatTheSiteSays",
          # Architecture phase 3b: the map's feeds, stops and amber are the trace's.
          "test_derivation.TheMapDrawsWhatTheTraceObserved",
          # Issue #15: evidence on the page is the bytes its entry's run cited,

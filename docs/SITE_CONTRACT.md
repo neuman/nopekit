@@ -149,6 +149,7 @@ nopekit site stamp <board> # write as_of into site/content/<board>.md (intro, ne
                             # story too; or --all)
 nopekit site badge         # the Made-with-nopekit block at the bottom of README.md
 nopekit site vendor        # pull three.js local so the site works offline
+nopekit site reel          # film a one-minute video of the project from its site
 ```
 
 A site is present only when `site/index.html` exists (`site.scaffolded`): `round`
@@ -1070,6 +1071,60 @@ read of `.counts`, `.passed` or `.skipped`, no arithmetic beside a name that hol
 current", "article" or "does not mean true". Its control labels are template text:
 Explode, Assembled, Exploded, Spin, Parts, Show only, Show all, Colour, Original,
 Views, Wireframe, Reset, Full screen, Close, Loading the model.
+
+## The reel
+
+`nopekit site reel` films a one-minute video of the project from its built site, for a
+post: the product and its name, where its source is, the exploded view, its features one
+part at a time, the test rig (the map, then a claim at a time with its picture and its
+value against its limit), and the address again.
+
+```sh
+nopekit site reel --init                # write a first site/reel.json to fill in
+nopekit site reel --parts               # the parts a feature can name
+nopekit site reel --stills              # one image a beat, in seconds: look before a render
+nopekit site reel --format portrait     # 1080x1920; landscape (default), square, or all
+```
+
+It writes `reel-<format>.mp4` (H.264), a `.jpg` cover and a `.srt` under
+`.nopekit/out/reel/`, which git ignores: `site build` deletes a file in `site/assets/`
+that no view names. `--preview`, `--duration`, `--theme`, `--audio` and `--fps` change the
+render. It needs ffmpeg and a Chromium (Playwright's, or one on PATH, or
+`NOPEKIT_BROWSER`), and three.js as the pages do; it uses the GPU when the browser
+reaches one. It films on Linux, macOS and WSL.
+
+`site/reel.json` is yours, tracked, and read strictly. Every key but `schema` is optional:
+
+| Key | What |
+|---|---|
+| `schema` | `1` |
+| `title`, `tagline` | instead of the project's name and summary |
+| `features` | at most 8: `part` (a group or node of the 3D view, or a list), `title`, `caption`, `xray` (the other parts fade, for a part inside), `explode` (0 to 1), `zoom` (0.3 to 4), `azimuth` and `elevation` in degrees (the front is -90 for a Z-up model) |
+| `claims` | at most 6 claim ids, in order. Default: the first 3 with a picture, in the page's order |
+| `repo_url`, `site_url` | default: the git remote `origin`; no default for the site |
+| `view`, `viewer`, `up` | the 3D view's id; the viewer script under `site/`; `"z"` (default) or `"y"` |
+| `theme`, `duration_s` | `"dark"` (default) or `"light"`; 20 to 120 |
+
+**A video cannot be corrected once it is posted**, so what a page marks, the reel refuses
+(invariant 14): a site that is behind its records or edited by hand; a status word in
+`site/reel.json`; a number there that matches no number the site bakes. It says "open
+source" only when the project's folder holds a licence file. The count of every status
+and the limits sentence are in every reel.
+
+**A project with its own viewer.** The stage is served over the project's site and never
+copied into it, so a site whose pages are its own films the same way. A forked
+`viewer3d.js` needs three calls the reel drives it with. Import them and spread them into
+its `api`:
+
+```js
+import { poseHooks } from "../lib/pose.js";
+const api = {
+  ...poseHooks(() => ({ THREE, renderer, scene, camera, root, nodesFor })),
+  // the rest, as it was
+};
+```
+
+Then set `"viewer": "custom/viewer3d.js"` in `site/reel.json`.
 
 ## `map.json`
 

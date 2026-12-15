@@ -472,6 +472,7 @@ The **only** git edge. Nothing else under `src/` starts a `git` process
 VCS_TIMEOUT_S = 10
 def is_repo(path) -> bool
 def git_head(root) -> str | None                     # HEAD's sha; None outside git
+def remote_url(root, name="origin") -> str | None   # a remote's URL as configured; it may hold a password
 def ls_files(root, relpaths, *, others=True) -> list[str] | None   # -z; relative to root
 def ignored(root, relpaths) -> list[str] | None      # phase 5: untracked files git ignores
 def ident(root) -> str | None                        # author identity, timestamp dropped
@@ -4084,6 +4085,24 @@ load.
 *Rejected:* keeping it for the record's unbound charts and their locators, as P1.5
 did (the anchors are a spine fact the bake can carry, and the hand-drawn text was
 about 5 px high on a phone).
+
+### `reel.py`  (deps: util, site, page, prose, store, vcs)
+
+`nopekit site reel` (docs/SITE_CONTRACT.md, "The reel"). Chromium and ffmpeg are tools;
+the browser is driven over its DevTools pipe, with no third-party import.
+
+```python
+CONFIG_REL, OUT_REL, FORMATS, MIN_S, MAX_S, SCHEMA
+def public_address(url) -> str                        # host and path alone: never a user or a password
+def licence_of(root) -> tuple[bool, str]              # a licence file is there, and its short name
+def part_names(root, view) -> tuple[list, list]       # the view's groups, and its GLB's named nodes
+def read_config(root, path=None) -> dict              # site/reel.json, strictly; defaults without one
+def storyboard(root, *, config=None, fmt="landscape") -> dict   # the beats; refuses what the site does not back
+def starter(root, *, force=False) -> str              # writes site/reel.json (`--init`)
+def captions(board, page) -> str                      # SubRip
+def browsers() -> list[str]                           # the Chromiums a render may drive, best first
+def film(root, board, *, fps, preview, stills, audio, workers, progress) -> dict   # writes under OUT_REL alone
+```
 
 ### `prose.py`  (deps: none)
 The agent's text on the site and the scans that hold it (SPEC 30, 34, 35): pure

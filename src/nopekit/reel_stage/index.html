@@ -1,0 +1,40 @@
+<!doctype html>
+<!--
+  The page `nopekit site reel` films. `reel.py` serves it at /_reel/ over a
+  project's built site for the length of a render. It is never copied into a
+  project: a site whose pages or viewer are its own films the same way.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <base href="/">
+    <title>Reel</title>
+    <link rel="stylesheet" href="page.css" />
+    <link rel="stylesheet" href="map.css" />
+    <link rel="stylesheet" href="_reel/stage.css" />
+    <script>
+      // The same choice the site's own pages make: a vendored three.js when
+      // `nopekit site vendor` has been run, the CDN otherwise.
+      (function () {
+        var CDN = "https://cdn.jsdelivr.net/npm/three@0.169.0/";
+        var vendored = false;
+        try {
+          var probe = new XMLHttpRequest();
+          probe.open("HEAD", "vendor/three.module.js", false);
+          probe.send(null);
+          vendored = probe.status >= 200 && probe.status < 400;
+        } catch (err) { vendored = false; }
+        var tag = document.createElement("script");
+        tag.type = "importmap";
+        tag.textContent = JSON.stringify({ imports: vendored
+          ? { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" }
+          : { "three": CDN + "build/three.module.js", "three/addons/": CDN + "examples/jsm/" } });
+        document.head.appendChild(tag);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module" src="_reel/stage.js"></script>
+  </body>
+</html>

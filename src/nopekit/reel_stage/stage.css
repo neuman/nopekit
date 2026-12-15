@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* stage.css: the filmed page, on page.css's tokens and chips. Sizes are in
+   --u, a hundredth of the frame's short side, so the three formats and a
+   half-size preview lay out alike. A frame is a function of its time, so
+   nothing here animates: stage.js sets every moving value. */
+
+* { animation: none !important; transition: none !important; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+:root { --u: 1vmin; }
+#stage { position: fixed; inset: 0; background: var(--page); }
+.scene { position: absolute; inset: 0; background: var(--page); }
+.scene.model { background:
+  radial-gradient(ellipse 62% 62% at var(--glow, 50% 50%), var(--surface-2) 0%, var(--page) 72%); }
+
+/* the model and the words beside it (wide) or under it (tall, square) */
+.canvas { position: absolute; inset: 0; }
+.scrim { position: absolute; inset: 0; background: linear-gradient(var(--away, 90deg),
+  color-mix(in srgb, var(--page) 94%, transparent) var(--from, 24%), transparent var(--to, 46%)); }
+.canvas .viewer-canvas, .canvas .viewer-canvas canvas { width: 100% !important; height: 100% !important; display: block; }
+.canvas .pin-layer { display: none; }
+.words { position: absolute; display: flex; flex-direction: column; gap: calc(1.9 * var(--u)); }
+.landscape .words { left: 5%; width: 34%; top: 0; bottom: 0; justify-content: center; }
+.landscape .scene.model { --glow: 67% 50%; }
+.portrait .scrim { --away: 0deg; --from: 36%; --to: 46%; }
+.portrait .words { left: 7%; right: 7%; top: 62%; }
+.portrait .scene.model { --glow: 50% 34%; }
+.square .scrim { --away: 0deg; --from: 32%; --to: 42%; }
+.square .words { left: 6%; right: 6%; top: 66%; gap: calc(1.4 * var(--u)); }
+.square .scene.model { --glow: 50% 33%; }
+
+#stage .words.alone { left: 10%; right: 10%; width: auto; top: 0; bottom: 0; justify-content: center; }
+
+.eyebrow { margin: 0; font: 600 calc(2.1 * var(--u)) / 1.2 var(--mono); color: var(--accent); }
+.title { margin: 0; font-size: calc(6.4 * var(--u)); line-height: 1.04; font-weight: 780;
+  letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: anywhere; }
+.title.name { font-size: calc(9 * var(--u)); }
+.square .title { font-size: calc(5.4 * var(--u)); }
+.square .title.name { font-size: calc(7.4 * var(--u)); }
+.line { margin: 0; font-size: calc(2.9 * var(--u)); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+.address { margin: 0; font: 600 calc(2.9 * var(--u)) / 1.35 var(--mono); overflow-wrap: anywhere; }
+.small-print { margin: 0; font-size: calc(1.85 * var(--u)); line-height: 1.45; color: var(--muted); }
+.tally { display: flex; flex-wrap: wrap; gap: calc(1 * var(--u)); margin: 0; padding: 0; list-style: none; }
+#stage .nk-chip { font-size: calc(2.2 * var(--u)); padding: 0.28em 0.85em 0.28em 0.7em; height: auto; line-height: 1.3;
+  align-self: flex-start; }
+.maker { display: flex; align-items: center; gap: calc(2 * var(--u)); }
+.maker img { width: calc(11 * var(--u)); height: calc(11 * var(--u)); object-fit: contain; }
+.maker p { margin: 0; font-size: calc(2.4 * var(--u)); color: var(--ink-2); line-height: 1.35; }
+
+/* the map */
+.map-words { position: absolute; display: flex; flex-direction: column; gap: calc(1.5 * var(--u));
+  left: 5%; right: 5%; top: calc(5 * var(--u)); }
+.map-window { position: absolute; left: 5%; right: 5%; overflow: hidden; }
+.map-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.map-inner svg { display: block; max-width: none; height: auto; }
+
+/* one claim, its picture and its value against its limit */
+.claim-words { position: absolute; display: flex; flex-direction: column; justify-content: center;
+  gap: calc(2 * var(--u)); }
+.claim-words .title { font-weight: 680; line-height: 1.16; letter-spacing: -0.012em; text-wrap: pretty; overflow-wrap: break-word; }
+.picture { position: absolute; display: flex; align-items: center; justify-content: center; }
+.picture > * { background: #fff; border-radius: calc(1.6 * var(--u)); box-shadow: 0 0 0 1px var(--ring);
+  padding: calc(1.6 * var(--u)); }
+.picture img { width: 100%; height: auto; max-height: 100%; object-fit: contain; }
+.picture .chart { width: 100%; max-height: 100%; overflow: hidden; }
+.landscape .claim-words { left: 5%; width: 34%; top: 6%; bottom: 6%; }
+.landscape .picture { left: 43%; right: 4%; top: 9%; bottom: 9%; }
+.portrait .picture { left: 5%; right: 5%; top: 8%; height: 46%; }
+.portrait .claim-words { left: 7%; right: 7%; top: 56%; height: 28%; justify-content: flex-start; }
+.square .picture { left: 14%; right: 14%; top: 3%; height: 42%; }
+.square .claim-words { left: 6%; right: 6%; top: 47%; bottom: 3%; justify-content: flex-start; gap: calc(1.3 * var(--u)); }
+.claim-words.alone { left: 10%; right: 10%; width: auto; top: 8%; bottom: 8%; height: auto; justify-content: center; }
+#stage .nk-gauge { width: 100%; max-width: calc(80 * var(--u)); margin: 0; padding: calc(1.4 * var(--u)); border-radius: calc(1 * var(--u)); }
+#stage .nk-gauge-head { flex-direction: column; gap: calc(0.5 * var(--u)); }
+#stage .nk-gauge-gate { font-size: calc(1.7 * var(--u)); background: none; padding: 0; color: var(--muted); }
+#stage .nk-gauge-val { font-size: calc(2.3 * var(--u)); color: var(--ink); }
+#stage .nk-gauge-svg { width: 100%; height: auto; display: block; }
+/* The axis ends stay: the gauge zooms in on the limit, and without them a value
+   at 99% of its limit looks far from it. */
+#stage .nk-gauge-axis { font-size: 8px; fill: var(--ink-2); }
+#stage.square .nk-gauge { max-width: calc(58 * var(--u)); padding: calc(1 * var(--u)); }
+#stage.square .claim-words .small-print { display: none; }

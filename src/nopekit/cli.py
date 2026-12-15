@@ -76,7 +76,7 @@ from typing import Any, Callable, Iterable, Mapping, NamedTuple
 
 from . import __version__
 from . import (artifacts, claims, coverage, decisions, derivation, gates, graph, interview,
-               milestones, modelio, packs, page, prose, receive, report, rounds, scores, site,
+               milestones, modelio, packs, page, prose, receive, reel, report, rounds, scores, site,
                store, vcs, verdicts)
 from .models import (
     ArtifactKind,
@@ -8546,6 +8546,90 @@ def cmd_site_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_site_reel(args: argparse.Namespace) -> int:
+    """Film a one-minute video of the project from its built site
+    (`reel`), or write or list what `site/reel.json` needs.
+
+    It films only a site that is current and unedited (`_site_state`, as
+    `site status` judges it): a video cannot be flagged once it is posted. It
+    writes under `.nopekit/out/reel/`, which git ignores; `--init` writes
+    `site/reel.json`, and nothing else does.
+    """
+    root = _root(args)
+    if args.init:
+        written = reel.starter(root, force=bool(args.force))
+        if args.json:
+            _dump({"wrote": written})
+        else:
+            _say(f"wrote {written}: put the features in order, and give each a title and a caption")
+        return 0
+    info = _site_state(root)
+    if not info["built"] or info["error"]:
+        raise NopekitError(info["error"] or "no built site — `nopekit site build` first")
+    behind = (info.get("edited") or [None])[0] or (info["stale_reason"] if info["stale"] else "")
+    config = reel.read_config(root, args.config)
+    if args.theme:
+        config["theme"] = args.theme
+    if args.duration is not None:
+        if not reel.MIN_S <= args.duration <= reel.MAX_S:
+            raise NopekitError(f"--duration takes {reel.MIN_S:g} to {reel.MAX_S:g} seconds")
+        config["duration_s"] = args.duration
+    formats = list(reel.FORMATS) if args.format == "all" else [args.format]
+    boards = [reel.storyboard(root, config=config, fmt=fmt) for fmt in formats]
+    board = boards[0]
+    if args.parts:
+        movers, nodes = reel.part_names(root, board["view"]) if board["view"] else ([], [])
+        if args.json:
+            _dump({"view": (board["view"] or {}).get("id"), "groups": movers, "nodes": nodes})
+            return 0
+        _say(f"{(board['view'] or {}).get('id', 'no 3D view')}: {len(movers)} group(s), {len(nodes)} node(s)")
+        for mover in movers:
+            _say(f"  {mover}")
+        for node in nodes:
+            _say(f"    {node}")
+        return 0
+    for notice in board["notices"]:
+        _warn(notice)
+    if args.dry_run:
+        if behind:
+            _warn(f"a render would be refused: {behind}")
+        if args.json:
+            _dump({**board, "site_behind": behind})
+            return 0
+        for beat in board["beats"]:
+            _say(f"{beat['start']:6.1f} s  {beat['duration']:4.1f} s  {beat['kind']:<8} "
+                 f"{beat.get('claim') or beat['title']}")
+        _say(f"{board['duration']:.0f} s in all")
+        return 0
+    if behind:
+        raise NopekitError(f"the site is behind, and a video cannot be corrected once it is posted: {behind}")
+
+    show = not args.json and sys.stderr.isatty()
+
+    def progress(done: int, total: int) -> None:
+        if show and (done == total or done % 10 == 0):
+            sys.stderr.write(f"\r{done} of {total} frames" + ("\n" if done == total else ""))
+            sys.stderr.flush()
+
+    results = []
+    for each in boards:
+        made = reel.film(root, each, fps=args.fps, preview=bool(args.preview), stills=bool(args.stills),
+                         audio=args.audio, workers=args.workers, progress=progress)
+        results.append(made)
+        if args.json:
+            continue
+        if args.stills:
+            for path in made["stills"]:
+                _say(f"wrote {path}")
+            continue
+        _say(f"wrote {made['video']} ({made['width']}x{made['height']}, {made['seconds']:.0f} s, "
+             f"{human_bytes(made['bytes'])})")
+        _say(f"      {made['cover']} and {made['captions']}")
+    if args.json:
+        _dump({"reels": results, "notices": board["notices"]})
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # doctor
 # --------------------------------------------------------------------------- #
@@ -11973,6 +12057,27 @@ def build_parser() -> argparse.ArgumentParser:
     p = site_sub.add_parser("status", parents=[common],
                             help="what is built, how stale it is, what locators dangle")
     p.set_defaults(func=cmd_site_status)
+
+    p = site_sub.add_parser("reel", parents=[common],
+                            help="film a one-minute video of the project from its site, for a post")
+    p.add_argument("--format", choices=(*reel.FORMATS, "all"), default="landscape",
+                   help="landscape 1920x1080 (default), portrait 1080x1920, square 1080x1080, or all")
+    p.add_argument("--init", action="store_true",
+                   help="write a first site/reel.json: the features to show, to order and caption")
+    p.add_argument("--force", action="store_true", help="with --init: replace site/reel.json")
+    p.add_argument("--parts", action="store_true", help="list the 3D view's parts a feature can name")
+    p.add_argument("--dry-run", action="store_true", help="print the beats and their times; film nothing")
+    p.add_argument("--stills", action="store_true",
+                   help="one image for each beat, in seconds: look at these before a render")
+    p.add_argument("--preview", action="store_true", help="half the size at 12 frames a second")
+    p.add_argument("--duration", type=float, default=None, metavar="S",
+                   help=f"length in seconds, {reel.MIN_S:g} to {reel.MAX_S:g} (default: the beats' own)")
+    p.add_argument("--fps", type=int, default=30, choices=(24, 25, 30, 60), help="frames a second (default 30)")
+    p.add_argument("--theme", choices=("dark", "light"), default=None, help="default dark")
+    p.add_argument("--audio", default=None, metavar="FILE", help="a sound track, cut or padded to the length")
+    p.add_argument("--config", default=None, metavar="FILE", help="read this instead of site/reel.json")
+    p.add_argument("--workers", type=int, default=None, metavar="N", help="browsers that film at once")
+    p.set_defaults(func=cmd_site_reel)
 
     p = sub.add_parser("doctor", parents=[common],
                        help="environment, model, packs, gates and ledger integrity")

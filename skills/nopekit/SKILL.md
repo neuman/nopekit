@@ -223,6 +223,7 @@ nopekit mark <name> <status>    # mark candidate selected|proposal|not-selected 
 nopekit packs skills            # read live packs' PACK.md, lenses and skills
 nopekit model [trace]           # inspect model parameters or sensitivity trace
 nopekit site serve --watch --detach   # live site in its own process; --stop stops it
+nopekit site reel [--init|--stills]   # film a one-minute video of the project for a post
 nopekit doctor                  # diagnose project health without writing
 nopekit candidate <name> --line <line> --model <id> -m '<why>'  # linted candidate commit
 nopekit hook install            # install local cand/* lint hook

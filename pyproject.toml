@@ -55,6 +55,8 @@ nopekit = [
   # filename: a template that grows a file and does not grow a line here is a
   # site that scaffolds broken from the wheel and fine from a checkout.
   "site_template/**/*",
+  # The page `nopekit site reel` films. Served from here, never scaffolded.
+  "reel_stage/*",
 ]
 # A pack is an ordinary directory of whatever it needs — gates, helper modules,
 # fixtures, meshes, reference docs, scaffolds. Enumerating a few known shapes is

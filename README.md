@@ -193,6 +193,7 @@ You work through this in conversation. The agent operates the tools; the project
 | `nopekit doctor` | Diagnose the environment, model, records and falsifier visuals. |
 | `nopekit site serve --watch --detach` | Open a local server that watches project changes. |
 | `nopekit site serve --stop` | Stop the detached server. |
+| `nopekit site reel` | Film a one-minute video of the project from its site, for a post. |
 | `nopekit --help` | All commands and options. |
 
 </details>

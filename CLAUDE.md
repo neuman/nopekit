@@ -189,7 +189,8 @@ below names:
    `.nopekit/cache/trace/`; `round` starts it in the background and writes no trace
    file itself; `site stamp` writes only the `as_of` line of the `site/content/`
    files it names, which are not records; and `site badge` and `init` write only the
-   README block. `.nopekit/round.json`, the round record, is a tracked output and not a
+   README block; and `site reel` writes its video, cover and captions under the ignored
+   `.nopekit/out/reel/`, and `site/reel.json` only for `--init`. `.nopekit/round.json`, the round record, is a tracked output and not a
    record: only `round` writes it (and, from phase 4, `merge`), at most once a run,
    only when what it holds moved, and as the round record of the state after the
    run; `check` and every other command never write it, and nothing reads it for
@@ -403,7 +404,9 @@ pictures of results with issue #15. Enforced in `tests/test_site_truth.py` and
     outcome; it sits beside the chips of every claim its gate covers; its colour scale
     is a pack constant, never a limit; a chart's limit and margin are the floor's and
     its other numbers its evidence's; a renderer that is missing or fails moves no
-    status; and no file the page links is deleted by the build that links it. (What
+    status; and no file the page links is deleted by the build that links it. A video
+    (`site reel`) is filmed only from a current, unedited site, and refuses a status word
+    or an unmatched number in `site/reel.json`: it cannot be flagged once posted. (What
     slipped through: the reference page decided its go/no-go in the browser from a
     hand-kept claim list, so a claim added to a board never reached it; the
     template ranked anchored verdicts by their `passed` flag beside the resolver's word,
@@ -480,7 +483,7 @@ named.)
 | 11 | `test_owner.AnOwnerWrittenByHandNeverCounts`, `test_signing.HumanChannelOnly`, `test_signing.WhoAndWhenAreNeverTyped`, `test_signing.TheResultsFileIsSealedAndChained`, `test_signing.AnOwnerOnlyThroughTheChannel`, `test_physical.SignedMeansSomething`, `test_physical.APhysicalFailNeverLosesItsPowerToFail`, `test_physical.AContradictionGoesOnTheEvaluatorsTrackRecord`, `test_physical.AnExpertJudgmentStaysWithItsAuthority`, `test_physical.AResultBindsToAnExportedArticle`, `test_physical.AFailIsSupersededOnlyOnAnotherExportedArticle`, `test_mechanism.TheSealSurvivesTheNewSpelling` |
 | 12 | `test_physical.RenderersAgreeOnPhysicalClaims`, `test_export.ReadyIsOnePredicate`, `test_export.TheBoundaryReExecutes`, `test_export.ACacheThatLiesIsCaughtAtTheBoundary`, `test_export.DryRunIsTheSamePath`, `test_export.GoingAheadIsAPersonsDecision`, `test_vocabulary.TheHardwareClauseIsAlwaysSaid`, `test_export.EveryCacheReaderSaysAsLastEvaluated`, `test_requirements.EveryReaderAgreesOnARequirement`, `test_requirements.ReadinessStaysTheClaims`, `test_returns.AConditionReadsOnlyACheckedClaim`, `test_returns.MayReturnNeverMovesTheExitCode`, `test_returns.EveryReaderAgreesOnAReturnCondition`, `test_round.TheRoundRecordSaysWhatTheCompositionSays`, `test_round.NothingReadsTheRoundRecordForTruth`, `test_graph.AnEdgeChangesNoStatus`, `test_site_truth.NextStepsAreThePredicate`, `test_derivation.AmberChangesNoStatus`, `test_unseen.UnseenMovesNoStatus`, `test_aero_openfoam.ALadderRecordIsReadOnlyByItsProcess` |
 | 13 | `test_preferences.APreferenceIsAPersonsAct`, `test_preferences.ANomineeAloneNeverCounts`, `test_preferences.ThePreferenceFileIsSealedAndChained`, `test_preferences.APreferenceIsBoundToWhatThePersonRead` |
-| 14 | `test_site_truth.TheSiteNeverSaysMoreThanTheResolution`, `test_site_truth.StampedProseIsFlaggedWhenBehind`, `test_site_truth.ANumberNoBakedFileHoldsIsFlagged`, `test_site_truth.TheBrowserComputesNoTruth`, `test_derivation.TheMapDrawsWhatTheTraceObserved`, `test_figures.EvidenceIsBoundByContent`, `test_figures.NothingTheBuildDeletesIsLinked`, `test_figures.AMissingRendererMovesNoStatus`, `test_figures.AFigureIsItsEntrysEvidence`, `test_figures.AFigureSaysWhichResultItIs`, `test_figures.TheClaimsStatusSitsBesideEveryFigure`, `test_figures.TheScaleIsAPackConstant` |
+| 14 | `test_site_truth.TheSiteNeverSaysMoreThanTheResolution`, `test_site_truth.StampedProseIsFlaggedWhenBehind`, `test_site_truth.ANumberNoBakedFileHoldsIsFlagged`, `test_site_truth.TheBrowserComputesNoTruth`, `test_reel.TheReelSaysWhatTheSiteSays`, `test_derivation.TheMapDrawsWhatTheTraceObserved`, `test_figures.EvidenceIsBoundByContent`, `test_figures.NothingTheBuildDeletesIsLinked`, `test_figures.AMissingRendererMovesNoStatus`, `test_figures.AFigureIsItsEntrysEvidence`, `test_figures.AFigureSaysWhichResultItIs`, `test_figures.TheClaimsStatusSitsBesideEveryFigure`, `test_figures.TheScaleIsAPackConstant` |
 | 15 | `test_mutation.MutationIsSealed`, `test_derivation.TheTraceBuildsInACopy`, `test_derivation.AnAmberRunWritesNothing` |
 | 16 | `test_derivation.UntracedIsNeverIndependent`, `test_derivation.APartialTraceIsNeverWritten`, `test_derivation.AmberOnlyWhileCurrent` |
 
@@ -584,6 +587,7 @@ layout in full, with each writer.
 | `src/nopekit/page.py` | the two pages' baked data (SPEC 28-33, 40): the map's layout from the graph and the groups, `map.json` and `page.json`, the floor, next steps, the evidence plan, the stamps, and invariant 14's checker |
 | `src/nopekit/prose.py` | the agent's text on the site: front matter and the stamp, the markdown subset, the number scan, and the style scans (SPEC 30, 34, 35) |
 | `src/nopekit/rounds.py` | the round record, `.nopekit/round.json` (SPEC 18): its digests, its bytes, its reader states; imported only by `cli` |
+| `src/nopekit/reel.py`, `src/nopekit/reel_stage/` | `nopekit site reel`: a one-minute video of a project, filmed from its built site. The storyboard, the checks on `site/reel.json` and the render are Python; the stage is one page and its director (`stage.js`), served over the project's site for a render and never scaffolded. Chromium (driven over its DevTools pipe) and ffmpeg are tools it looks for |
 | `site/` | a project's site — scaffolded by `nopekit site init` from `src/nopekit/site_template/`: `index.html` (a redirect to `engineering/`), `engineering/index.html` (the outline: the representation, the verdict, the map, a section per board, next steps), `marketing/index.html` (the product in a viewer, its story, what it must do, the choices behind it; SPEC 40) and `technical.html` (today's panels), all four the project's own; `content/` the agent's prose (`story.md` the marketing page's), stamped; `data/` and `assets/` baked by `site build`. Plain HTML/CSS/ES modules, no build step |
 | `packs/` | domain packs: evaluators (`gates/`) and proposers (`proposers/`). Ordinary directories: no build step, no registration |
 | `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/` | one plugin, three hosts: a manifest each, held to one name, version (`VERSION`) and description by `tests/test_plugin.py` (`OnePluginThreeHosts`); `marketplace.json` serves Claude Code and Codex |
@@ -593,6 +597,7 @@ layout in full, with each writer.
 | `AGENTS.md` | Codex's and Cursor's way in: it points here |
 | `examples/bracket/` | the reference project — zero dependencies, runs the whole loop |
 | `tests/` | the honesty invariants and the pack gate-on-the-gates |
+| `tests/test_reel.py` | the reel: what it refuses to say, its storyboard, the film server, and one real video of the bracket (skipped, saying not walked, without Chromium or ffmpeg) |
 | `tests/test_candidate.py` | standalone lint: `nopekit candidate` lands a commit only when the validator accepts it and a refusal moves no ref; the local hook refuses a hand-made move of a line; the limit, pinned (hooks switched off, and a reader's `validate` still refuses the line); the linter's fingerprint |
 | `tests/_env.py` | the one environment every test subprocess runs in (`_env.run`): a temp `HOME`, no user packs, git isolated from the machine, the tools still visible |
 | `tests/_projects.py` | test projects built once: a bracket copy (the legacy bracket by default, the committed one with `migrated=True`), and a pack's baseline wrapped as a project |
