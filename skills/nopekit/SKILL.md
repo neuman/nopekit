@@ -24,7 +24,7 @@ where this skill says *evaluator*; `gates/` is where an evaluator's code lives).
 
 The spine is standard library only. From the plugin, prefix every call — each shell call
 starts fresh, so shell state set once is gone by the next one. Where no host filled
-`${CLAUDE_PLUGIN_ROOT}` in (Codex), it is the directory two above this file:
+`${CLAUDE_PLUGIN_ROOT}` in (Codex, Antigravity), it is the directory two above this file:
 
 ```sh
 PYTHONPATH="${CLAUDE_PLUGIN_ROOT}/src" python3 -m nopekit --version

@@ -22,7 +22,8 @@ import _env
 
 #: Where a path into the plugin can be written.
 PLUGIN_GLOBS = ("skills/*/SKILL.md", "skills/*/*.md", ".claude-plugin/*.json",
-                ".codex-plugin/*.json", ".cursor-plugin/*.json", "hooks/*.json", "hooks/*")
+                ".codex-plugin/*.json", ".cursor-plugin/*.json",
+                ".antigravity-plugin/*.json", "hooks.json", "hooks/*.json", "hooks/*")
 
 UNBRACED = re.compile(r"\$CLAUDE_PLUGIN_ROOT(?!\w)")
 #: A document of the plugin named by its repository path: METHOD.md or a
@@ -256,6 +257,16 @@ class TheStopHookImportsNothingFromTheCwd(unittest.TestCase):
         (command,) = [h["command"] for h in doc["hooks"]["stop"]]
         self.assertEqual(planted_cwd_problems(command, root_var="CURSOR_PLUGIN_ROOT"), [])
 
+    def test_antigravitys_hook_as_shipped(self):
+        import json
+        doc = json.loads(_read("hooks.json"))
+        (hook,) = doc["nopekit-round"]["Stop"]
+        # Antigravity runs hooks with cwd = plugin root and passes the project
+        # directory in stdin JSON (`cwd` / `workspacePaths`), so rewrite the
+        # relative path against the plugin root for the planted-cwd harness.
+        cmd = hook["command"].replace("./hooks/stop.py", '"${PLUGIN_ROOT}/hooks/stop.py"')
+        self.assertEqual(planted_cwd_problems(cmd, root_var="PLUGIN_ROOT"), [])
+
     def test_the_old_command_is_caught(self):
         found = planted_cwd_problems(OLD_HOOK_COMMAND)
         self.assertTrue(any(p.startswith("the planted ") for p in found), found)
@@ -283,16 +294,19 @@ class TheStopHookImportsNothingFromTheCwd(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- #
-# One plugin, three hosts: Claude Code, Codex and Cursor
+# One plugin, four hosts: Claude Code, Codex, Cursor and Antigravity
 # --------------------------------------------------------------------------- #
 #: Each host's manifest. Codex probes ``.codex-plugin/`` before
-#: ``.claude-plugin/``, Cursor reads ``.cursor-plugin/``; Claude Code's marketplace
-#: file is the one ``codex plugin marketplace add`` finds too. *Rejected:* a root
-#: ``plugin.json`` (the Agent Plugins standard): Codex probes it FIRST, so its
-#: fields would hide Codex's own ``interface``, and Cursor reads only skills and
-#: MCP servers from it — a fourth copy of the description for no host's gain.
+#: ``.claude-plugin/``, Cursor reads ``.cursor-plugin/``, and Antigravity reads
+#: ``.antigravity-plugin/`` (with hooks at root ``hooks.json``); Claude Code's
+#: marketplace file is the one ``codex plugin marketplace add`` finds too.
+#: *Rejected:* a root ``plugin.json`` (the Agent Plugins standard): Codex probes
+#: it FIRST, so its fields would hide Codex's own ``interface``, and Cursor reads
+#: only skills and MCP servers from it — a fifth copy of the description for no
+#: host's gain.
 MANIFESTS = {"claude": ".claude-plugin/plugin.json", "codex": ".codex-plugin/plugin.json",
-             "cursor": ".cursor-plugin/plugin.json"}
+             "cursor": ".cursor-plugin/plugin.json",
+             "antigravity": ".antigravity-plugin/plugin.json"}
 
 #: The keys Cursor's published schema allows (``cursor/plugins``,
 #: ``schemas/plugin.schema.json``, ``additionalProperties: false``).
@@ -322,7 +336,10 @@ class OnePluginThreeHosts(unittest.TestCase):
                 doc = _json(rel)
                 self.assertEqual(doc["name"], "nopekit")
                 self.assertEqual(doc["version"], version)
-                self.assertEqual(doc["skills"], "./skills/")
+                if host != "antigravity":
+                    self.assertEqual(doc["skills"], "./skills/")
+                else:
+                    self.assertTrue(os.path.isfile(os.path.join(_env.REPO, doc["logo"])))
                 descriptions.add(doc["description"])
         descriptions.add(_json(MANIFESTS["codex"])["interface"]["longDescription"])
         self.assertEqual(len(descriptions), 1, descriptions)
@@ -345,6 +362,12 @@ class OnePluginThreeHosts(unittest.TestCase):
         self.assertEqual(hook["command"],
                          'python3 "${CURSOR_PLUGIN_ROOT}/hooks/stop.py" --cursor')
         self.assertNotIn("loop_limit", hook)
+        agy_hooks = _json("hooks.json")
+        self.assertEqual(set(agy_hooks), {"nopekit-round"})
+        self.assertEqual(set(agy_hooks["nopekit-round"]), {"Stop"})
+        (agy_hook,) = agy_hooks["nopekit-round"]["Stop"]
+        self.assertEqual(agy_hook["command"], "python3 ./hooks/stop.py --antigravity")
+        self.assertEqual(agy_hook["timeout"], 300)
 
     def test_codex_reads_each_skill_and_agents_md(self):
         for path in sorted(glob.glob(os.path.join(_env.REPO, "skills", "*", "SKILL.md"))):

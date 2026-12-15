@@ -1,0 +1,11 @@
+{
+  "nopekit-round": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/stop.py --antigravity",
+        "timeout": 300
+      }
+    ]
+  }
+}

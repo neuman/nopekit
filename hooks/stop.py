@@ -26,17 +26,18 @@ one-liner inside ``hooks.json`` (untestable, and unreadable in a JSON string).
 Nothing but builtins and modules already loaded at startup is imported before
 ``sys.path`` is set.
 
-One script for the plugin's three hosts. Claude Code and Codex run it from
-``hooks.json`` with no argument: Codex reads Claude Code's hook format, sets
+One script for the plugin's four hosts. Claude Code and Codex run it from
+``hooks/hooks.json`` with no argument: Codex reads Claude Code's hook format, sets
 ``CLAUDE_PLUGIN_ROOT`` for a plugin's hook, and takes the same one JSON object
 (it refuses any key outside Claude Code's set). Cursor runs it from
-``cursor-hooks.json`` with ``--cursor``: Cursor's stop hook has no message key —
+``hooks/cursor-hooks.json`` with ``--cursor``: Cursor's stop hook has no message key —
 its one key, ``followup_message``, is submitted as the next prompt, so a round
 said there would start another turn, and another round, up to its loop limit.
-Under ``--cursor`` the paragraph goes to stderr (Cursor's hook log) and stdout
-is ``{}``. *Rejected:* ``followup_message`` (the loop above); one hooks file for
-all three (Cursor's format is ``{"version": 1, "hooks": {"stop": [...]}}``,
-Claude Code's and Codex's a nested ``Stop`` matcher list).
+Antigravity runs it from root ``hooks.json`` with ``--antigravity``: Antigravity's
+``Stop`` hook runs in the plugin root with the project directory in stdin JSON
+(``cwd`` / ``workspacePaths``) and parses stdout strictly as protojson (``decision``
+/ ``reason``, where ``"continue"`` loops). Under ``--cursor`` or ``--antigravity``
+the paragraph goes to stderr and stdout is ``{}``.
 """
 import os
 import sys
@@ -51,6 +52,43 @@ def _say(message: dict) -> None:
     import json
     sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
     sys.stdout.flush()
+
+
+def _read_stdin() -> str:
+    stream = sys.stdin
+    try:
+        if stream is None or stream.isatty():
+            return ""
+    except (AttributeError, ValueError, OSError):
+        return ""
+    try:
+        return stream.read(1 << 20) or ""
+    except (OSError, ValueError):
+        return ""
+
+
+def _stdin_dirs(raw_stdin: str) -> list[str]:
+    if not raw_stdin or not raw_stdin.strip():
+        return []
+    import json
+    try:
+        data = json.loads(raw_stdin)
+    except ValueError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    out: list[str] = []
+    for key in ("cwd",):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            out.append(val)
+    for key in ("workspacePaths", "workspace_roots"):
+        vals = data.get(key)
+        if isinstance(vals, list):
+            for val in vals:
+                if isinstance(val, str) and val.strip():
+                    out.append(val)
+    return out
 
 
 def _project_venv_python(cwd: str) -> str | None:
@@ -73,26 +111,44 @@ def _project_venv_python(cwd: str) -> str | None:
         cur = parent
 
 
+def _find_venv(candidates: list[str]) -> str | None:
+    for start in candidates:
+        if start and os.path.isdir(start):
+            found = _project_venv_python(start)
+            if found:
+                return found
+    return None
+
+
 def run(argv: list | None = None) -> int:
     """`cli.main(["round", "--hook"])`, which prints its one JSON object and
     returns 0; anything that escapes it, or stops nopekit importing, becomes
     one ``systemMessage`` line. Always 0: Claude Code and Codex read exit 2 as
-    "block". With ``--cursor``, that object's message goes to stderr instead."""
+    "block". With ``--cursor`` or ``--antigravity``, that object's message goes
+    to stderr and stdout is ``{}``."""
+    import io
     argv = sys.argv[1:] if argv is None else argv
+    raw_stdin = _read_stdin()
     if os.environ.get("NOPEKIT_STOP_REEXEC") != "1":
-        venv_py = _project_venv_python(os.getcwd())
+        dirs = _stdin_dirs(raw_stdin)
+        try:
+            dirs.append(os.getcwd())
+        except OSError:
+            pass
+        venv_py = _find_venv(dirs)
         if venv_py and os.path.realpath(venv_py) != os.path.realpath(sys.executable):
             import subprocess
             env = dict(os.environ)
             env["NOPEKIT_STOP_REEXEC"] = "1"
             try:
-                proc = subprocess.run([venv_py, os.path.abspath(__file__), *argv], env=env, check=False)
-                return 0 if proc.returncode == 0 else 0
+                subprocess.run([venv_py, os.path.abspath(__file__), *argv],
+                               input=raw_stdin, text=True, env=env, check=False)
+                return 0
             except OSError:
                 pass
-    if "--cursor" not in argv:
+    sys.stdin = io.StringIO(raw_stdin)
+    if "--cursor" not in argv and "--antigravity" not in argv:
         return _round()
-    import io
     real, caught = sys.stdout, io.StringIO()
     sys.stdout = caught
     try:

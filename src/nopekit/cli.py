@@ -2818,13 +2818,14 @@ def _hook_payload() -> dict:
 
 def _hook_root(args: argparse.Namespace, payload: Mapping[str, Any]) -> str | None:
     """The project the hook ends a round in: the first of `-C`, the payload's
-    ``cwd`` (Claude Code's and Codex's), its ``workspace_roots`` (Cursor's),
-    ``$CLAUDE_PROJECT_DIR``, ``$CURSOR_PROJECT_DIR`` and the process's cwd that
-    is inside one (walking up, as every command does). Cursor's payload names no
-    ``cwd``, and a plugin hook's cwd there is not reliably the project's — read
-    alone, the process's cwd would end the round in the wrong directory or none."""
+    ``cwd`` (Claude Code's, Codex's, and Antigravity's), its ``workspacePaths``
+    (Antigravity's), its ``workspace_roots`` (Cursor's), ``$CLAUDE_PROJECT_DIR``,
+    ``$CURSOR_PROJECT_DIR`` and the process's cwd that is inside one (walking up,
+    as every command does)."""
+    agy_roots = payload.get("workspacePaths")
     roots = payload.get("workspace_roots")
     candidates = [getattr(args, "dir", None), payload.get("cwd"),
+                  *(agy_roots if isinstance(agy_roots, list) else []),
                   *(roots if isinstance(roots, list) else []),
                   os.environ.get("CLAUDE_PROJECT_DIR"), os.environ.get("CURSOR_PROJECT_DIR")]
     try:

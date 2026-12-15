@@ -7,5 +7,5 @@ its invariants, house rules and the commits a change must carry hold for every a
 
 **Using** nopekit (rather than working on it)? The skill in `skills/nopekit/` is the
 entry point, and `nopekit doctor` is the first command to run when confused. How each
-host installs the plugin — Claude Code, Codex, Cursor — is in the README's
+host installs the plugin — Claude Code, Codex, Cursor, Antigravity — is in the README's
 *Get started*.

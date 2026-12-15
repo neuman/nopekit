@@ -9,7 +9,7 @@
 
 ## What Is Nopekit?
 
-**Nopekit gives your AI agent engineering checks that can say “nope.”** It's a plugin for Claude Code, Codex and Cursor that helps you turn an idea into a physical design, test it against math, physics and engineering tools, and see what still needs work.
+**Nopekit gives your AI agent engineering checks that can say “nope.”** It's a plugin for Claude Code, Codex, Cursor and Antigravity that helps you turn an idea into a physical design, test it against math, physics and engineering tools, and see what still needs work.
 
 It's based on the [Grounding by Falsification](https://github.com/neuman/nopekit/blob/main/grounding_by_falsification.pdf) approach. AI has gotten very good at making believable proposals for all sorts of things both digital and physical but it is especially good at coding. The problem is that it's still not great at figuring out which proposals are actually good on its own. Grounding by falsification is the idea that we need to wrap AI with something outside itself that can check its work and say "nope" using trusted reasoning/math/physics/etc. Nopekit turns that approach into an extensible framework with room for plugins that can falsify proposals across any domain but especially physical design work.
 
@@ -105,9 +105,9 @@ To build your own, ask the agent to use Nopekit's **pack-authoring** skill. The 
 
 ### 1. Install Nopekit
 
-Nopekit is one plugin for three agents: the repository root holds a manifest for each
-(`.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`), and they share the same skills
-and the same end-of-turn hook, which records each round.
+Nopekit is one plugin for four agents: the repository root holds a manifest for each
+(`.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.antigravity-plugin/`), and
+they share the same skills and the same end-of-turn hook, which records each round.
 
 **Claude Code.** Ask it:
 
@@ -140,6 +140,15 @@ git clone --depth 1 https://github.com/neuman/nopekit ~/.cursor/plugins/local/no
 To update, `git -C ~/.cursor/plugins/local/nopekit pull` and restart. Cursor can also
 import the Claude Code plugin; install it one way, not both, or each turn ends with two
 rounds.
+
+**Antigravity.** Clone the repository and install it with the Antigravity CLI:
+
+```bash
+git clone --depth 1 https://github.com/neuman/nopekit /tmp/nopekit
+agy plugin install /tmp/nopekit
+```
+
+Or validate a local checkout directly with `agy plugin validate /path/to/nopekit`. Antigravity loads `.antigravity-plugin/plugin.json`, `skills/`, and the root `hooks.json` stop hook automatically.
 
 You'll need Python 3.10 or newer available as `python3`. Nopekit's core has no third-party Python dependencies. Some checks need optional tools or packages; the agent should tell you when one is needed. For mesh checks used in 3D printing and solid-part work, install:
 
