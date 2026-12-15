@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "gate": "bracket.model_validity",
+  "rho": "03af13c992463ee406e2616ddc8047a599e3f3ba29b8af66ef42ec490b50d404",
+  "code": {
+    "digest": "b296b9f02a670006bfdb03b1af25a79dd23b4722ee0c292a9b2ec0238917a133",
+    "files": [
+      "gates/structural.py"
+    ],
+    "fallback": ""
+  },
+  "spine": "98cf6295635cfab4cb748a6b9c143d307847385046da022e3b35ccfe8517d95d",
+  "reads": {
+    "params": [
+      [
+        [
+          "slenderness"
+        ],
+        "5f0d6f2ddb84cb9abc48ee69ec90955b094bf91b70d97d1cbda1fc7b2651850f",
+        8.571428571428571
+      ]
+    ],
+    "files": {},
+    "dirs": {},
+    "ledger": {},
+    "model": null,
+    "opaque": []
+  },
+  "instruments": {},
+  "verdict": {
+    "passed": true,
+    "measured": 8.57,
+    "limit": 5.0,
+    "units": "L/h",
+    "comparator": ">=",
+    "settles": "beam model validity",
+    "detail": "slenderness 8.6 (>= 5.0 for Euler-Bernoulli; below this the deflection gate under-predicts)",
+    "evidence": [],
+    "locators": [],
+    "claims": [
+      "structural",
+      "stiffness",
+      "strength",
+      "fastener"
+    ],
+    "tier": 0,
+    "pack": ""
+  },
+  "score": {
+    "score": 20,
+    "prior": 20,
+    "source": "from-scratch",
+    "builds": 0,
+    "confirmations": 0,
+    "contradictions": 0,
+    "false_alarms": 0,
+    "prior_builds": 0,
+    "prior_contradictions": 0,
+    "code_digest": "b296b9f02a670006bfdb03b1af25a79dd23b4722ee0c292a9b2ec0238917a133"
+  },
+  "digest": "4c70e2bcf719fc72016760bb09c6b26a1f7e69518571c61dc7ded905586ffbb4"
+}

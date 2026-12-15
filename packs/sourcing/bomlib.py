@@ -749,7 +749,14 @@ def write_evidence(ctx: Any, name: str, payload: Any) -> list[str]:
         path = ctx.out_path(name)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2, sort_keys=False, default=str)
-        return [path]
+        out = [path]
+        vis_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gates", "_visuals.py")
+        if os.path.isfile(vis_path):
+            from nopekit.modelio import load_path as _load_path
+            svg = _load_path(vis_path).render_sourcing_svg(ctx, name, payload)
+            if svg:
+                out.append(svg)
+        return out
     except Exception:                            # noqa: BLE001 - evidence is best effort
         return []
 

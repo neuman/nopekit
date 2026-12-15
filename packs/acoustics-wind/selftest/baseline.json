@@ -1,0 +1,17 @@
+{
+  "cavity_volume_mm3": 192000.0,
+  "window_area_mm2": 102.0,
+  "window_neck_mm": 3.0,
+  "thumb_hole_area_mm2": 13.5,
+  "thumb_hole_neck_mm": 3.0,
+  "cut_up_mm": 7.0,
+  "cavity_max_dim_mm": 82.0,
+  "air_temp_c": 22.0,
+  "strouhal_number": 0.2,
+  "target_pitch_hz": 355.0,
+  "pitch_tol_pct": 5.0,
+  "target_interval_st": 2.0,
+  "interval_tol_st": 0.5,
+  "blow_pressure_min_pa": 50.0,
+  "blow_pressure_max_pa": 400.0
+}

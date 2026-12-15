@@ -1,0 +1,48 @@
+{
+  "name": "acoustics-wind",
+  "version": "0.1.0",
+  "licence": "Apache-2.0",
+  "basis": "sourced",
+  "origin": "Extracted from great horned owl vessel-whistle benchmarks using Rayleigh/Chanaud Helmholtz resonance and Fletcher & Rossing jet-edge coupling.",
+  "description": "Closed-form vessel-whistle and Helmholtz cavity acoustics checks with SVG spectra: resonance pitch, two-note tone-hole interval, jet sounding pressure, and compactness validity.",
+  "settles": [
+    "helmholtz pitch",
+    "whistle fundamental frequency",
+    "cavity resonance",
+    "two-note interval",
+    "tone hole shift",
+    "blowing pressure",
+    "breathability",
+    "acoustic regime validity"
+  ],
+  "claim_classes": [
+    "acoustics",
+    "pitch",
+    "frequency",
+    "whistle",
+    "ocarina",
+    "resonance",
+    "interval",
+    "breathability",
+    "ergonomics",
+    "model-validity"
+  ],
+  "provides_gates": [
+    "acoustics.helmholtz_pitch",
+    "acoustics.duet_interval",
+    "acoustics.blow_pressure",
+    "acoustics.cavity_validity"
+  ],
+  "provides_views": [],
+  "provides_generators": [],
+  "provides_proposers": [],
+  "requires_tools": [],
+  "requires_python": [],
+  "max_tier": 0,
+  "lenses": [
+    "end correction vs real window geometry",
+    "jet pitch sharpening under breath pressure",
+    "compactness limit (L << lambda / 4)",
+    "surface roughness and moisture in printed windways"
+  ]
+}

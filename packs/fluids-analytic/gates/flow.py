@@ -27,9 +27,13 @@ Fixtures live in `../selftest/bad_flow.py`.
 from __future__ import annotations
 
 import math
+import os
 
 from nopekit.gates import gate, GateContext
+from nopekit.modelio import load_path as _load_path
 from nopekit.models import NegativeControl, Tier, Verdict
+
+_VIS = _load_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "_visuals.py"))
 
 from gates._fluids_analytic import (
     F_TURBULENT_MAX, F_TURBULENT_MIN, G, REL_ROUGHNESS_MAX, RE_LAMINAR_MAX,
@@ -245,6 +249,14 @@ def drag(ctx: GateContext) -> Verdict:
                     f"against: {missing(DRAG_BUDGET_KEYS)} (N). A measurement with no "
                     f"acceptance settles no claim")
 
+    svg = _VIS.flow_bar_svg(
+        ctx, filename="fluid-drag.svg", gate_id="fluid.drag",
+        title="Hydrodynamic / aerodynamic drag",
+        subtitle=f"{force:.2f} N @ {v:.2f} m/s vs {float(budget):.2f} N budget (Cd={cd:.2f})",
+        segments=[("Drag force", force, "#38bdf8")],
+        total=force, limit=float(budget), unit="N", re_val=re,
+        ok=force <= float(budget),
+    )
     return Verdict(
         gate="fluid.drag",
         passed=force <= float(budget),
@@ -254,6 +266,7 @@ def drag(ctx: GateContext) -> Verdict:
         detail=f"drag {force:.2f} N at {v:.2f} m/s vs {float(budget):.2f} N budget "
                f"(Cd {cd:.2f}, A {area:.4f} m2, rho {rho:.0f}); Re {eng(re)} "
                f"{regime_name(re)} on L {lchar:.3f} m, nu from {nu_src}; {source}",
+        evidence=[svg],
     )
 
 
@@ -406,6 +419,14 @@ def pipe_pressure_drop(ctx: GateContext) -> Verdict:
         fh.write(f"budget            {float(budget):.3f} Pa   "
                  f"({float(budget) / (rho * G):.4f} m of head for friction)\n")
 
+    svg = _VIS.flow_bar_svg(
+        ctx, filename="fluid-pipe-dp.svg", gate_id="fluid.pipe_pressure_drop",
+        title="Pipe pressure drop (major + minor)",
+        subtitle=f"{dp / 1000:.2f} kPa vs {float(budget) / 1000:.2f} kPa budget (f={f:.4f})",
+        segments=[("Major", dp_major / 1000.0, "#38bdf8"), ("Minor", dp_minor / 1000.0, "#fbbf24")],
+        total=dp / 1000.0, limit=float(budget) / 1000.0, unit="kPa", re_val=re,
+        ok=dp <= float(budget),
+    )
     return Verdict(
         gate="fluid.pipe_pressure_drop",
         passed=dp <= float(budget),
@@ -417,7 +438,7 @@ def pipe_pressure_drop(ctx: GateContext) -> Verdict:
                f"{head_basis}; f {f:.4f} {law}, Re {eng(re)} {regime_name(re)}, "
                f"e/D {rel:.1e}, L/D {length / d:.0f}, sumK {k_total:.2f}, "
                f"v {v:.2f} m/s ({v_src}).{k_note}",
-        evidence=[path],
+        evidence=[path, svg],
     )
 
 

@@ -67,11 +67,11 @@ requirements:
                "evaluators": ["beam.deflection"]}, "requirements": ["R1"]}
 ```
 
-| Kind | Settled by | `by` |
-|---|---|---|
-| `measurable` | automated evaluator from the model/artifacts | `closed_form`, `solver`, `datasheet` |
-| `physical` | measurement on a built part, or authority judgment | `measurement`, `human` |
-| `assumption` | accepted for now, with reason and human owner | `none`, `human` |
+| Kind | Settled by | `by` | The person it names |
+|---|---|---|---|
+| `measurable` | automated evaluator from the model/artifacts | `closed_form`, `solver`, `datasheet` | `owner` when it carries a `fallback`; otherwise none |
+| `physical` | measurement on a built article, or authority judgment | `measurement`, `human` | under `measurement`, whoever records the result, and `owner` with a `fallback`; `authority` under `human` |
+| `assumption` | accepted for now, with reason and human owner | `none`, `human` | `owner` under `none` (or no `by`); `authority` under `human` |
 
 **4-step falsifier escalation ladder** (strict order for every measurable claim):
 1. **Existing nopekit packs** — run `nopekit packs list` and `nopekit gap --propose`;
@@ -113,17 +113,21 @@ and run `nopekit site build`: `{"kind": "board", "title": "...", "members": ["C1
 `zone` per part, `station` per shared value.
 
 During iteration:
-- **Verdict-bound visuals for every custom falsifier (enforced by linter rule `E46` and
-  `nopekit doctor`):** every measurable claim covered by a project-local falsifier
-  (`gates/*.py`) MUST produce a visualization directly from that falsifier's output —
-  either write a PNG/SVG into `ctx.out_dir` and return it in `evidence=[...]` (recommended
-  for plots, spectra, cross-sections, geometry overlays), OR write solver data to
-  `ctx.out_dir` and bind `@viewgen(..., evidence_of="<gate_id>")` in `views/*.py`
-  (`ViewKind.IMAGE`, `ViewKind.CHART`, or `ViewKind.MODEL3D`). Unbound `views/*.py` alone
-  will NOT satisfy `E46`; Schema-2 `nopekit candidate` refuses commits missing bound
-  falsifier visuals. Every bound visual and measured-vs-limit gauge renders inside the
-  grounded state diagram's claim popup and the board below. For marketing/story extras,
-  also include `site/thumb.png`, 1–3 figures in `story.md`/`intro.md`, or optional
+- **Verdict-bound scientific visuals for every custom falsifier (enforced by linter rule
+  `E46` and `nopekit doctor`):** every measurable claim covered by a project-local
+  falsifier (`gates/*.py`) MUST produce a visualization directly from that falsifier's
+  output — either write a PNG/SVG into `ctx.out_dir` and return it in `evidence=[...]`
+  (recommended), OR write solver data to `ctx.out_dir` and bind
+  `@viewgen(..., evidence_of="<gate_id>")` in `views/*.py` (`ViewKind.IMAGE`,
+  `ViewKind.CHART`, or `ViewKind.MODEL3D`). **Prefer native visuals generated directly by
+  the external solver or scientific library** (OpenFOAM/ParaView fields, OpenWInD
+  impedance spectra, `scipy`/`matplotlib` frequency/FFT plots, CalculiX stress contours,
+  `kicad-cli` renders, `trimesh` meshes) over custom hand-drawn SVGs — visual continuity
+  is unimportant; the engineering page should feel like a **scientific poster**. Unbound
+  `views/*.py` alone will NOT satisfy `E46`; Schema-2 `nopekit candidate` refuses commits
+  missing bound falsifier visuals. Every bound visual and measured-vs-limit gauge renders
+  inside the grounded state diagram's claim popup and the board below. For marketing/story
+  extras, also include `site/thumb.png`, 1–3 figures in `story.md`/`intro.md`, or optional
   `site/boxes/<id>/box.json` (`about`: `<claim-or-gate-id>`).
 - **Inspect first**: `nopekit why <claim|value|decision>` before changing a number.
 - **Keep losers**: `nopekit decide` with `--type` and `--returns-if`.

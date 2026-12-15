@@ -53,12 +53,11 @@ export function headline(state, app) {
   const blocking = r.blocking || [];
 
   return el("section", { class: `headline ${ready ? "is-ready" : "is-not-ready"}`, id: "verdict" },
-    el("div", { class: "headline-mark", "aria-hidden": "true", text: ready ? "✓" : "✕" }),
     el("div", { class: "headline-body" },
-      el("p", { class: "headline-status" },
-        el("span", { class: "headline-word", text: ready ? "READY" : "NOT READY" }),
-        meta.revision ? el("span", { class: "headline-rev", text: meta.revision }) : null),
-      el("p", { class: "headline-verdict", text: r.verdict || "No readiness sentence in the ledger." }),
+      meta.revision
+        ? el("p", { class: "headline-status" },
+            el("span", { class: "headline-rev", text: meta.revision }))
+        : null,
       blocking.length
         ? el("p", { class: "headline-blocking" },
             el("span", { class: "muted", text: "blocking: " }),

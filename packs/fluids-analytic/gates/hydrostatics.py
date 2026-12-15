@@ -19,9 +19,13 @@ by a later change to a threshold.
 from __future__ import annotations
 
 import math
+import os
 
 from nopekit.gates import gate, GateContext
+from nopekit.modelio import load_path as _load_path
 from nopekit.models import NegativeControl, Tier, Verdict
+
+_VIS = _load_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "_visuals.py"))
 
 from gates._fluids_analytic import (
     G, hydro, gm as resolve_gm, missing, number, skip,
@@ -102,6 +106,14 @@ def buoyancy(ctx: GateContext) -> Verdict:
     limit = number(ctx, ("max_volume_fraction", "max_draft_fraction"), MAX_DRAFT_FRACTION)
     fraction = h.v_req / h.v_hull
     verdict_word = "SINKS" if fraction > 1.0 else "floats"
+    svg = _VIS.hull_svg(
+        ctx, filename="fluid-buoyancy.svg", gate_id="fluid.buoyancy",
+        title="Buoyancy & reserve volume",
+        subtitle=f"{h.mass:.1f} kg displaces {fraction * 100:.1f}% of watertight volume (limit <= {float(limit) * 100:.0f}%)",
+        depth=h.depth, draft=h.draft, freeboard=max(0.0, h.depth - h.draft),
+        metric_label="Displaced volume fraction", metric_val=f"{fraction:.3f}",
+        limit_text=f"Limit <= {float(limit):.2f}", ok=fraction <= limit,
+    )
     return Verdict(
         gate="fluid.buoyancy",
         passed=fraction <= limit,
@@ -113,6 +125,7 @@ def buoyancy(ctx: GateContext) -> Verdict:
                f"fraction {fraction:.3f} vs {float(limit):.2f} limit "
                f"({(1 - fraction) * h.v_hull:.4f} m3 reserve buoyancy); this is a VOLUME "
                f"fraction, not a draft fraction - see fluid.freeboard for draft {h.tag}".strip(),
+        evidence=[svg],
     )
 
 
@@ -164,6 +177,14 @@ def freeboard(ctx: GateContext) -> Verdict:
     else:
         limit = MIN_FREEBOARD_FRACTION * h.depth
         basis = f"{MIN_FREEBOARD_FRACTION:.0%} of {h.depth:.3f} m depth (pack default)"
+    svg = _VIS.hull_svg(
+        ctx, filename="fluid-freeboard.svg", gate_id="fluid.freeboard",
+        title="Freeboard clearance",
+        subtitle=f"Freeboard {fb:.3f} m vs {limit:.3f} m minimum",
+        depth=h.depth, draft=h.draft, freeboard=fb,
+        metric_label="Freeboard height", metric_val=f"{fb:.3f} m",
+        limit_text=f"Min >= {limit:.3f} m", ok=fb >= limit,
+    )
     return Verdict(
         gate="fluid.freeboard",
         passed=fb >= limit,
@@ -172,6 +193,7 @@ def freeboard(ctx: GateContext) -> Verdict:
         units="m",
         detail=f"freeboard {fb:.3f} m = depth {h.depth:.3f} - draft {h.draft:.3f} at "
                f"{h.mass:.1f} kg, vs {limit:.3f} m minimum [{basis}] {h.tag}".strip(),
+        evidence=[svg],
     )
 
 
@@ -221,6 +243,12 @@ def metacentric(ctx: GateContext) -> Verdict:
     else:
         limit, basis = 0.0, "SIGN ONLY - no beam and no min_gm_m, so no margin is checked"
     tags = ", ".join(h.notes + notes)
+    svg = _VIS.stability_svg(
+        ctx, filename="fluid-metacentric.svg", gate_id="fluid.metacentric",
+        gm=gm_m, bm=bm, heel_deg=10.0,
+        gz=(gm_m + 0.5 * bm * (math.tan(math.radians(10.0)) ** 2)) * math.sin(math.radians(10.0)),
+        limit=limit, unit="m", ok=gm_m >= limit and gm_m > 0.0,
+    )
     return Verdict(
         gate="fluid.metacentric",
         passed=gm_m >= limit and gm_m > 0.0,
@@ -230,6 +258,7 @@ def metacentric(ctx: GateContext) -> Verdict:
         detail=f"GM {gm_m:.3f} m = BM {bm:.3f} - BG {bg:.3f}, vs {limit:.3f} m "
                f"[{basis}]; positive GM is necessary NOT sufficient - it is the slope at "
                f"0 deg only" + (f" [{tags}]" if tags else ""),
+        evidence=[svg],
     )
 
 
@@ -310,6 +339,10 @@ def righting_arm(ctx: GateContext) -> Verdict:
                     f"heeling_moment_nm, or {missing(BEAM_KEYS)} for the default margin")
 
     tags = ", ".join(h.notes + notes)
+    svg = _VIS.stability_svg(
+        ctx, filename="fluid-righting-arm.svg", gate_id="fluid.righting_arm",
+        gm=gm_m, bm=bm, heel_deg=heel, gz=gz, limit=limit, unit="m", ok=gz >= limit,
+    )
     return Verdict(
         gate="fluid.righting_arm",
         passed=gz >= limit,
@@ -320,4 +353,5 @@ def righting_arm(ctx: GateContext) -> Verdict:
                f"moment {righting_moment:.0f} N.m vs demand {limit * weight:.0f} N.m; "
                f"limit {limit:.4f} m [{basis}]; small-angle void past "
                f"{SMALL_ANGLE_MAX_DEG:.0f} deg" + (f" [{tags}]" if tags else ""),
+        evidence=[svg],
     )

@@ -36,18 +36,12 @@ export function tallyList(verdict, { cls = "tally" } = {}) {
   }));
 }
 
-/** The engineering page's verdict: the sentence, with its lead in bold up to
- *  the first full stop, then the count strip, the notice when a result is
- *  older than the design, and the limits line. */
+/** The engineering page's status strip: the count chips (checked, failing,
+ *  gaps, pending), the notice when a result is older than the design, and the
+ *  limits line. The "is NOT ready" headline and trailing prose paragraph are
+ *  omitted so the status tags carry the summary directly. */
 export function verdictBlock(verdict, words) {
-  const sentence = String(verdict.sentence || "");
-  const lead = leadOf(sentence);
-  const rest = sentence.slice(lead.length);
-  const look = lookOf(verdict.token);
   return [
-    el("p", { class: `verdict tone-${look.tone}` },
-      el("span", { class: "verdict-glyph", "aria-hidden": "true", text: look.glyph }),
-      el("b", { text: lead }), rest),
     tallyList(verdict),
     verdict.stale && verdict.notice
       ? el("p", { class: "nk-notice", role: "status" },

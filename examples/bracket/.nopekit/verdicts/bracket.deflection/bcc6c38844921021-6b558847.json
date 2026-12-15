@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "gate": "bracket.deflection",
+  "rho": "bcc6c38844921021f83e1fb24a7d82bdf4652ee5c222f639e7d9458bd78b6032",
+  "code": {
+    "digest": "3cd3bc1d5386bbc6950c4c5997a234bc95c3885a5a49703715cef1638c85633b",
+    "files": [
+      "gates/structural.py"
+    ],
+    "fallback": ""
+  },
+  "spine": "98cf6295635cfab4cb748a6b9c143d307847385046da022e3b35ccfe8517d95d",
+  "reads": {
+    "params": [
+      [
+        [
+          "config",
+          "load_n"
+        ],
+        "b34f99646d287db0e67fa4f3d5b7715260045d9c6226d860a653be73642ea84f",
+        15.0
+      ],
+      [
+        [
+          "deflection"
+        ],
+        "54ba359701f0dccc2883b43e48411f0e3a782f7edffc911518d97e49cae727fa",
+        0.6997084548104956
+      ]
+    ],
+    "files": {},
+    "dirs": {},
+    "ledger": {
+      "acceptance-shape:C1": "fa6d23299a94bf0f6aeb3ced3ba3a235f906ce1dbec50ccd8d42f1cf06ad1a44",
+      "acceptance:C1": "a030648a0b8f92e0768e835b24dece95031fc3b2787905507eae34a39285e091"
+    },
+    "model": null,
+    "opaque": []
+  },
+  "instruments": {},
+  "verdict": {
+    "passed": false,
+    "measured": 0.6997,
+    "limit": 0.5,
+    "units": "mm",
+    "comparator": "<=",
+    "settles": "tip deflection",
+    "detail": "0.700 mm at 15 N (limit 0.5 mm)",
+    "evidence": [],
+    "locators": [],
+    "claims": [
+      "structural",
+      "stiffness",
+      "deflection"
+    ],
+    "tier": 0,
+    "pack": ""
+  },
+  "score": {
+    "score": 20,
+    "prior": 20,
+    "source": "from-scratch",
+    "builds": 0,
+    "confirmations": 0,
+    "contradictions": 0,
+    "false_alarms": 0,
+    "prior_builds": 0,
+    "prior_contradictions": 0,
+    "code_digest": "3cd3bc1d5386bbc6950c4c5997a234bc95c3885a5a49703715cef1638c85633b"
+  },
+  "digest": "7b80ebd876a53b92a13cc9f13c848b0ddd9edcf51828c19509555290fece339b"
+}

@@ -181,15 +181,8 @@ function section(host, children) {
  *  not mean true" started at y=906 and the stale notice at y=863, both off
  *  the first screen, while the docs said above the fold at every width. */
 function verdictHead(verdict, words) {
-  const look = lookOf(verdict.token);
-  const headline = verdict.headline || leadOf(verdict.sentence);
   const notices = (words && words.notices) || {};
   return [
-    headline
-      ? el("p", { class: `mk-headline tone-${look.tone}` },
-          el("span", { class: "verdict-glyph", "aria-hidden": "true", text: look.glyph }),
-          el("span", { text: headline }))
-      : null,
     tallyList(verdict, { cls: "tally mk-tally" }),
     // The notice is baked (`verdict.notice_public`, issue #15 D1): "older than
     // the design" is false of a solver's result on an untouched design. A
@@ -203,19 +196,11 @@ function verdictHead(verdict, words) {
   ];
 }
 
-/** The whole sentence in a block a reader unfolds, and the two buttons. */
+/** The two navigation buttons under the hero status strip. */
 function verdictRest(doc, words) {
-  const verdict = doc.verdict || {};
   const headings = words.headings || {};
-  const sentence = String(verdict.sentence || "");
-  const headline = String(verdict.headline || leadOf(sentence));
   const story = doc.story || doc.intro;
   return [
-    sentence && sentence !== headline && headings.unsettled
-      ? el("details", { class: "mk-unsettled" },
-          el("summary", { text: headings.unsettled }),
-          el("p", { text: sentence }))
-      : null,
     el("p", { class: "mk-cta" },
       story
         ? el("a", { class: "mk-btn mk-btn-primary", href: "marketing/#story", onclick: jumpTo("story"),

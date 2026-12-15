@@ -52,6 +52,7 @@ import os
 import sys
 
 from nopekit.gates import gate, GateContext
+from nopekit.modelio import load_path as _load_path
 from nopekit.models import NegativeControl, Tier, Verdict
 
 # The shared arithmetic lives in a leading-underscore module, which the pack
@@ -63,6 +64,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import _beam_analytic_lib as B  # noqa: E402
+_VIS = _load_path(os.path.join(_HERE, "_visuals.py"))
 
 
 # --------------------------------------------------------------------------- #
@@ -86,7 +88,11 @@ def _evidence(ctx: GateContext, name: str, payload: dict) -> list[str]:
         path = ctx.out_path("beam-analytic", f"{name}.json")
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2, sort_keys=True, default=str)
-        return [path]
+        out = [path]
+        svg = _VIS.render_beam_svg(ctx, name, payload)
+        if svg:
+            out.append(svg)
+        return out
     except OSError:
         return []
 

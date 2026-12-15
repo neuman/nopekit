@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "gate": "bracket.bearing",
+  "rho": "1e1607d8785f4f405e3815410fffccc629dc28f3da8eac25456aa2685008c25f",
+  "code": {
+    "digest": "9099f9aa45b57a7fe1e27132311a2c1259955446903d64eb7c0297d602a7f321",
+    "files": [
+      "gates/structural.py"
+    ],
+    "fallback": ""
+  },
+  "spine": "98cf6295635cfab4cb748a6b9c143d307847385046da022e3b35ccfe8517d95d",
+  "reads": {
+    "params": [
+      [
+        [
+          "bearing_area"
+        ],
+        "58fffc371c36f2f34d37d77390404d56b5911fcb12711aa2570386a970a33ea9",
+        77.0
+      ],
+      [
+        [
+          "bearing_stress"
+        ],
+        "882c1b0f554a21ad1b0ab70ac634c6bf2f4aa4439314e3a3f883b61028b16ff3",
+        0.19480519480519481
+      ],
+      [
+        [
+          "config",
+          "n_bolts"
+        ],
+        "772c51c318a4bea2d58dec86dbdafe096cb75369a5638c345acaa0fe5ce8aa82",
+        2
+      ],
+      [
+        [
+          "design_stress"
+        ],
+        "b34f99646d287db0e67fa4f3d5b7715260045d9c6226d860a653be73642ea84f",
+        15.0
+      ]
+    ],
+    "files": {},
+    "dirs": {},
+    "ledger": {},
+    "model": null,
+    "opaque": []
+  },
+  "instruments": {},
+  "verdict": {
+    "passed": true,
+    "measured": 0.195,
+    "limit": 15.0,
+    "units": "MPa",
+    "comparator": "<=",
+    "settles": "bearing stress",
+    "detail": "0.19 MPa on 77 mm^2 across 2 bolt(s), allowable 15.0 MPa",
+    "evidence": [],
+    "locators": [],
+    "claims": [
+      "structural",
+      "fastener",
+      "bearing"
+    ],
+    "tier": 0,
+    "pack": ""
+  },
+  "score": {
+    "score": 20,
+    "prior": 20,
+    "source": "from-scratch",
+    "builds": 0,
+    "confirmations": 0,
+    "contradictions": 0,
+    "false_alarms": 0,
+    "prior_builds": 0,
+    "prior_contradictions": 0,
+    "code_digest": "9099f9aa45b57a7fe1e27132311a2c1259955446903d64eb7c0297d602a7f321"
+  },
+  "digest": "a8119568b98dadec469014d31ce32c4f094860ea11509294bc0be4c99777a5f9"
+}
