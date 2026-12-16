@@ -97,11 +97,15 @@ class TheReelSaysWhatTheSiteSays(Planted):
                 said = self.refused(features=[{"part": "shell", "caption": text}])
                 self.assertIn("feature 1's caption says", said)
         self.assertIn("title says", self.refused(title="Checked Widget"))
+        self.assertIn("hook says", self.refused(hook=["Every wall is checked"]))
+        self.assertIn("the label of shell says", self.refused(labels={"shell": "Checked shell"}))
 
     def test_a_number_the_site_does_not_bake_is_refused(self):
         said = self.refused(features=[{"part": "shell", "caption": "Only 17 mm thick"}])
         self.assertIn("17 mm matches no number the site bakes", said)
-        board = self.beats(config={"features": [{"part": "shell", "caption": "It is 42 mm long"}]})
+        self.assertIn("feature 1's stat: 17 mm matches", self.refused(features=[{"part": "shell", "stat": "17 mm"}]))
+        board = self.beats(config={"features": [{"part": "shell", "caption": "It is 42 mm long", "stat": "42 mm"}]})
+        self.assertEqual([b["stat"] for b in board["beats"] if b["kind"] == "feature"], ["42 mm"])
         self.assertEqual([b["line"] for b in board["beats"] if b["kind"] == "feature"], ["It is 42 mm long"])
 
     def test_open_source_is_said_only_beside_a_licence(self):
@@ -168,12 +172,23 @@ class TheStoryboard(Planted):
         board = self.beats(config={"repo_url": "github.com/someone/widget",
                                    "features": [{"part": "board", "xray": True}]})
         self.assertEqual([b["kind"] for b in board["beats"]],
-                         ["name", "source", "explode", "feature", "map", "claim", "end"])
+                         ["name", "source", "explode", "feature", "tests", "map", "claim", "end"])
         at = 0.0
         for beat in board["beats"]:
             self.assertAlmostEqual(beat["start"], at, places=2)
             at += beat["duration"]
         self.assertAlmostEqual(board["duration"], at, places=2)
+
+    def test_every_beat_falls_on_the_half_second(self):
+        for kind, seconds in reel.SECONDS.items():
+            with self.subTest(kind):
+                self.assertEqual(seconds * 2, round(seconds * 2))
+
+    def test_the_labels_name_each_group_of_parts(self):
+        board = self.beats(config={"labels": {"shell": "Printed shell"}})
+        explode = next(b for b in board["beats"] if b["kind"] == "explode")
+        self.assertEqual(explode["labels"], [{"part": "board", "text": "Board"}, {"part": "shell", "text": "Printed shell"}])
+        self.assertIn("labels: the 3D view assembly has no part 'shel'; close: shell", self.refused(labels={"shel": "x"}))
 
     def test_a_length_scales_every_beat_and_never_passes_two_minutes(self):
         board = self.beats(config={"duration_s": 30})
@@ -186,7 +201,7 @@ class TheStoryboard(Planted):
     def test_a_project_with_no_3d_view_gets_cards(self):
         board = self.beats(solid=False, config={"repo_url": "github.com/someone/widget"})
         self.assertEqual([(b["kind"], b["scene"]) for b in board["beats"]],
-                         [("name", "card"), ("source", "card"), ("map", "map"), ("claim", "claim"), ("end", "card")])
+                         [("name", "card"), ("source", "card"), ("tests", "tests"), ("map", "map"), ("claim", "claim"), ("end", "card")])
 
     def test_an_unknown_part_names_the_close_ones(self):
         said = self.refused(features=[{"part": "bord"}])
@@ -211,6 +226,10 @@ class TheConfigIsReadStrictly(Planted):
                 ({"features": [{"part": "shell", "xray": "yes"}]}, "xray must be true or false"),
                 ({"viewer": "../../evil.js"}, "viewer must be a script under site/"),
                 ({"viewer": "/etc/x.js"}, "viewer must be a script under site/"),
+                ({"accent": "purple"}, "accent must be a colour such as #b070ff"),
+                ({"labels": ["shell"]}, "labels must name each part"),
+                ({"hook": ["a", "b", "c"]}, "hook must be a list of at most two"),
+                ({"features": [{"part": "shell", "stat": "forty-two whole millimetres"}]}, "at most 16 characters"),
                 ({"theme": "sepia"}, "theme must be one of dark, light"),
                 ({"duration_s": 900}, "duration_s must be a number from 20 to 120"),
                 ({"claims": ["C9"]}, "no claim C9 on the page"),

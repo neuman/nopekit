@@ -796,7 +796,7 @@ export function createViewer({ host, view, onSelect, onReady, onError, onProgres
   }
 
   const api = {
-    /** `frameOf`, `setPose` and `ghostExcept`, which `nopekit site reel` drives. */
+    /** `frameOf`, `setPose`, `placeOf` and `cutOpen`, which `nopekit site reel` drives. */
     ...poseHooks(() => ({ THREE, renderer, scene, camera, root, nodesFor })),
     get ready() { return state.ready; },
     get movers() { return state.order.slice(); },

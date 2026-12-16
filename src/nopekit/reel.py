@@ -2,11 +2,12 @@
 """``nopekit site reel``: a one-minute video of a project, filmed from its
 built site, for a post on a social network.
 
-The beats, in order: the product and its name; where its source is; the
-exploded view; its features, the camera on one part at a time, inside or out;
-the test rig (the grounding map, then a claim at a time with its picture and
-its value against its limit); and the address again. ``site/reel.json`` names
-the features and says what each is; every other word comes from the baked site.
+The beats, in order: the product, close, and its name; where its source is; the
+exploded view with each group of parts named; its features, the camera on one
+part at a time, inside or out; the test rig (a tile for each claim, the
+grounding map, then a claim at a time: its value, its limit and its picture);
+and the address again. ``site/reel.json`` names the features and says what each
+is; every other word comes from the baked site.
 
 **How it is filmed.** A local server puts ``reel_stage/`` (one page and its
 director, shipped in this package) over the project's ``site/``, headless
@@ -82,17 +83,23 @@ FORMATS: dict[str, tuple[int, int]] = {
     "square": (1080, 1080),          # a feed
 }
 
-#: Seconds a beat lasts before ``duration_s`` scales them all: long enough to
-#: read its words twice.
-SECONDS = {"name": 7.0, "source": 5.5, "explode": 9.0, "feature": 5.0, "map": 9.0,
-           "claim": 6.0, "end": 5.0}
+#: Seconds a beat lasts before ``duration_s`` scales them all. Each is a whole
+#: number of beats at 120 a minute, so a track at 60 or 120 cuts with the picture.
+#: *Rejected:* long enough to read every word twice (5 to 9 s a beat): the first
+#: person to watch that cut called it flat.
+SECONDS = {"name": 4.0, "source": 3.0, "explode": 4.5, "feature": 3.0, "tests": 3.5,
+           "map": 4.5, "claim": 3.0, "end": 3.5}
+#: The share of its beat at which each kind of still is taken: its words and its
+#: drawing are in place, and it has not begun to leave.
+SETTLED = 0.72
 MIN_S, MAX_S = 20.0, 120.0
 MAX_FEATURES, MAX_CLAIMS = 8, 6
 DEFAULT_FEATURES, DEFAULT_CLAIMS = 4, 3
+MAX_STAT = 16
 
-_KEYS = ("schema", "title", "tagline", "theme", "up", "view", "viewer", "repo_url", "site_url",
-         "duration_s", "features", "claims")
-_FEATURE_KEYS = ("part", "title", "caption", "xray", "explode", "azimuth", "elevation", "zoom")
+_KEYS = ("schema", "title", "tagline", "hook", "theme", "up", "view", "viewer", "repo_url", "site_url",
+         "accent", "duration_s", "features", "labels", "claims")
+_FEATURE_KEYS = ("part", "title", "caption", "stat", "xray", "explode", "azimuth", "elevation", "zoom")
 
 #: The first lines of a licence file, and the short name each is known by. A
 #: file that matches none is still a licence file, and is named by nothing.
@@ -257,6 +264,18 @@ def read_config(root: str, path: str | None = None) -> dict[str, Any]:
     for key in ("repo_url", "site_url"):
         if out[key] and not public_address(out[key]):
             raise NopekitError(f"{where}: {key} is not a web address")
+    out["accent"] = _string(doc, "accent", where)
+    if out["accent"] and not re.fullmatch(r"#[0-9a-fA-F]{6}", out["accent"]):
+        raise NopekitError(f"{where}: accent must be a colour such as #b070ff")
+    hook = doc.get("hook", [])
+    if not isinstance(hook, list) or len(hook) > 2 or not all(isinstance(h, str) for h in hook):
+        raise NopekitError(f"{where}: hook must be a list of at most two short lines")
+    out["hook"] = [" ".join(h.split()) for h in hook]
+    labels = doc.get("labels", {})
+    if not isinstance(labels, dict) or not all(isinstance(v, str) for v in labels.values()):
+        raise NopekitError(f"{where}: labels must name each part in words, "
+                           f'such as {{"main_pcb": "Main board"}}')
+    out["labels"] = {key: _string(labels, key, f"{where}: labels") for key in labels}
     claims = doc.get("claims")
     if claims is not None and (not isinstance(claims, list) or len(claims) > MAX_CLAIMS
                                or not all(isinstance(c, str) for c in claims)):
@@ -281,8 +300,12 @@ def _feature(item: Any, where: str) -> dict[str, Any]:
     xray = item.get("xray", False)
     if not isinstance(xray, bool):
         raise NopekitError(f"{where}: xray must be true or false")
+    stat = _string(item, "stat", where)
+    if len(stat) > MAX_STAT:
+        raise NopekitError(f'{where}: stat must be a number and its unit, such as "27 keys": '
+                           f"at most {MAX_STAT} characters")
     return {"parts": parts, "title": _string(item, "title", where) or _spoken(parts[0]),
-            "caption": _string(item, "caption", where), "xray": xray,
+            "caption": _string(item, "caption", where), "stat": stat, "xray": xray,
             "explode": _number(item, "explode", where, 0.0, 1.0, 0.0),
             "azimuth": _number(item, "azimuth", where, -360.0, 360.0, None),
             "elevation": _number(item, "elevation", where, -85.0, 85.0, None),
@@ -299,9 +322,12 @@ def _written_problems(root: str, config: Mapping[str, Any], page: Mapping[str, A
     """What the written text says that the site does not: a status word, or a
     number with no baked number to match."""
     written = [("title", config["title"]), ("tagline", config["tagline"])]
+    written += [("hook", text) for text in config["hook"]]
     for n, feature in enumerate(config["features"] or (), 1):
         written += [(f"feature {n}'s title", feature["title"]),
-                    (f"feature {n}'s caption", feature["caption"])]
+                    (f"feature {n}'s caption", feature["caption"]),
+                    (f"feature {n}'s stat", feature["stat"])]
+    written += [(f"the label of {part}", text) for part, text in config["labels"].items()]
     written = [(where, text) for where, text in written if text]
     if not written:
         return []
@@ -386,8 +412,33 @@ def storyboard(root: str, *, config: Mapping[str, Any] | None = None, fmt: str =
     if not view:
         notices.append("the site has no 3D view, so the video has no model in it")
     scene = "model" if view else "card"
+    known = set(movers) | set(nodes)
+
+    def named(part: str, where: str) -> None:
+        if part not in known:
+            close = difflib.get_close_matches(part, sorted(known), n=3, cutoff=0.4)
+            raise NopekitError(f"{CONFIG_REL}: {where}the 3D view {view['id']} has no part {part!r}"
+                               + (f"; close: {', '.join(close)}" if close else "")
+                               + " (`nopekit site reel --parts` lists them)")
+
+    features = config["features"]
+    if view and features is None:
+        step = max(1, len(movers) // DEFAULT_FEATURES)
+        features = [_feature({"part": m, "xray": True}, "") for m in movers[::step][:DEFAULT_FEATURES]]
+        if features:
+            notices.append(f"no {CONFIG_REL}: the features are parts picked in order, with no words. "
+                           f"`nopekit site reel --init` writes one to fill in")
+    features = list(features or ()) if view else []
+    for feature in features:
+        for part in feature["parts"]:
+            named(part, "")
+    for part in config["labels"] if view else ():
+        named(part, "labels: ")
+    # The first second: two parts seen from close by, before the whole.
+    glimpses = [f["parts"] for f in features if not f["xray"]][:2]
     add("name", scene, eyebrow=str(meta.get("revision") or ""), title=name,
-        line=config["tagline"] or str(meta.get("summary") or ""))
+        line=config["tagline"] or str(meta.get("summary") or ""), glimpses=glimpses,
+        hook=config["hook"])
 
     repo = public_address(config["repo_url"] or vcs.remote_url(root))
     held, short = licence_of(root)
@@ -395,37 +446,26 @@ def storyboard(root: str, *, config: Mapping[str, Any] | None = None, fmt: str =
         host = "GitHub" if repo.startswith("github.com/") else repo.split("/")[0]
         add("source", scene, address=repo, eyebrow=f"{short} licence" if short else "",
             title=f"Open source, on {host}" if held else f"The source is on {host}",
-            line="The design, its checks and their results." if held else "")
+            line="The design, its checks and their results." if held else "", tiles=_counts(page, movers))
     if not repo:
         notices.append("no public address for the source: set repo_url in " + CONFIG_REL
                        + " or add a git remote")
     elif not held:
         notices.append("no licence file in the project, so the video does not say \"open source\"")
 
-    features = config["features"]
     if view and len(movers) >= 2:
-        add("explode", scene, title="What is inside", line=f"{len(movers)} groups of parts.")
-    if view and features is None:
-        step = max(1, len(movers) // DEFAULT_FEATURES)
-        features = [_feature({"part": m, "xray": True}, "") for m in movers[::step][:DEFAULT_FEATURES]]
-        if features:
-            notices.append(f"no {CONFIG_REL}: the features are parts picked in order, with no words. "
-                           f"`nopekit site reel --init` writes one to fill in")
-    known = set(movers) | set(nodes)
-    for feature in (features or ()) if view else ():
-        for part in feature["parts"]:
-            if part not in known:
-                close = difflib.get_close_matches(part, sorted(known), n=3, cutoff=0.4)
-                raise NopekitError(f"{CONFIG_REL}: the 3D view {view['id']} has no part {part!r}"
-                                   + (f"; close: {', '.join(close)}" if close else "")
-                                   + " (`nopekit site reel --parts` lists them)")
+        add("explode", scene, title="What is inside", line=f"{len(movers)} groups of parts",
+            labels=[{"part": m, "text": config["labels"].get(m) or _spoken(m)} for m in movers])
+    for n, feature in enumerate(features, 1):
         more = {k: v for k, v in feature.items() if k not in ("title", "caption")}
         add("feature", scene, title=feature["title"], line=feature["caption"],
-            eyebrow="Inside" if feature["xray"] else "", **more)
+            eyebrow="Inside" if feature["xray"] else "", n=n, of=len(features), **more)
 
     claims = _claims(config, page, map_doc)
-    add("map", "map", eyebrow="Built-in test rig", title="Every claim, and what its checks say",
-        lit=claims)
+    # True of every project: the registry refuses a gate with no negative control
+    # (invariant 3).
+    add("tests", "tests", eyebrow="Built-in test rig", title="A check that cannot fail is refused")
+    add("map", "map", eyebrow="Built-in test rig", title="Every claim on one map", lit=claims)
     for cid in claims:
         row = page["claims"][cid]
         add("claim", "claim", claim=cid, eyebrow=str(row.get("kind_word") or ""), picture=_picture(row))
@@ -434,14 +474,21 @@ def storyboard(root: str, *, config: Mapping[str, Any] | None = None, fmt: str =
     total = sum(SECONDS[b["kind"]] for b in beats)
     want = config["duration_s"] or min(total, MAX_S)
     at = 0.0
-    for beat, after in zip(beats, beats[1:] + [None]):
+    for beat in beats:
         beat["duration"] = round(SECONDS[beat["kind"]] * want / total, 3)
         beat["start"] = round(at, 3)
-        beat["leaves"] = bool(after and after["scene"] == beat["scene"] and scene == beat["scene"])
         at += beat["duration"]
     shown = {k: view.get(k) for k in ("id", "kind", "src", "meta")} if view else None
-    return {"format": fmt, "theme": config["theme"], "up": config["up"], "viewer": config["viewer"],
+    return {"format": fmt, "theme": config["theme"], "accent": config["accent"], "up": config["up"],
+            "viewer": config["viewer"],
             "view": shown, "beats": beats, "duration": round(at, 3), "notices": notices}
+
+
+def _counts(page: Mapping[str, Any], movers: list[str]) -> list[dict[str, Any]]:
+    """How many records the project holds: no status, and none that is zero."""
+    rows = ((page.get("requirements"), "requirement", "requirements"),
+            (page.get("claims"), "claim", "claims"), (movers, "group of parts", "groups of parts"))
+    return [{"n": len(held), "label": one if len(held) == 1 else many} for held, one, many in rows if held]
 
 
 def starter(root: str, *, force: bool = False) -> str:
@@ -455,8 +502,9 @@ def starter(root: str, *, force: bool = False) -> str:
     view = _view(empty, page, _baked(root, site.STATE_NAME))
     movers = part_names(root, view)[0] if view else []
     doc = {"schema": SCHEMA,
-           "features": [{"part": m, "title": _spoken(m), "caption": "", "xray": True}
+           "features": [{"part": m, "title": _spoken(m), "caption": "", "stat": "", "xray": True}
                         for m in movers[:MAX_FEATURES]],
+           "labels": {m: _spoken(m) for m in movers},
            "claims": _claims(empty, page, map_doc)}
     atomic_write_text(path, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
     return CONFIG_REL
@@ -476,8 +524,8 @@ def captions(board: Mapping[str, Any], page: Mapping[str, Any]) -> str:
             row = page["claims"][beat["claim"]]
             words = [f"{beat['claim']} ({row.get('word') or row.get('token')}): {row.get('statement')}"]
         else:
-            words = [beat["title"], beat["line"], beat["address"],
-                     tally if beat["kind"] in ("name", "map") else ""]
+            words = [beat["title"], " ".join(w for w in (beat.get("stat"), beat["line"]) if w),
+                     beat["address"], tally if beat["kind"] == "tests" else ""]
         out.append(f"{n}\n{clock(beat['start'])} --> {clock(beat['start'] + beat['duration'])}\n"
                    + "\n".join(w for w in words if w) + "\n")
     return "\n".join(out)
@@ -838,7 +886,7 @@ def film(root: str, board: Mapping[str, Any], *, fps: int = 30, preview: bool = 
     out_dir = ensure_dir(os.path.join(root, *OUT_REL.split("/")))
     page = _baked(root, site.PAGE_NAME)
     workers = workers or max(1, min(6, (os.cpu_count() or 2) // 3))
-    handler = functools.partial(_Handler, board=json.dumps(board).encode("utf-8"),
+    handler = functools.partial(_Handler, board=json.dumps({**board, "fps": fps}).encode("utf-8"),
                                 site_dir=os.path.join(root, site.SITE_DIR))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -848,7 +896,7 @@ def film(root: str, board: Mapping[str, Any], *, fps: int = 30, preview: bool = 
         with tempfile.TemporaryDirectory(prefix=".frames-", dir=out_dir) as frames:
             if stills:
                 files = [f"still-{fmt}-{n:02d}-{b['kind']}.jpg" for n, b in enumerate(board["beats"], 1)]
-                times = [(os.path.join(frames, f), b["start"] + b["duration"] * 0.6)
+                times = [(os.path.join(frames, f), b["start"] + b["duration"] * SETTLED)
                          for f, b in zip(files, board["beats"])]
                 _run_browsers(camera, url, (width, height), times, workers, progress)
                 for old in os.listdir(out_dir):
@@ -863,7 +911,8 @@ def film(root: str, board: Mapping[str, Any], *, fps: int = 30, preview: bool = 
             whole = os.path.join(frames, "reel.mp4")
             _encode(str(ffmpeg), frames, fps, whole, audio, total / fps)
             os.replace(whole, os.path.join(out_dir, name + ".mp4"))
-            cover = os.path.join(frames, f"{min(total - 1, round(2.5 * fps)):06d}.jpg")
+            settled = min(total - 1, round(board["beats"][0]["duration"] * SETTLED * fps))
+            cover = os.path.join(frames, f"{settled:06d}.jpg")
             os.replace(cover, os.path.join(out_dir, name + ".jpg"))
         atomic_write_text(os.path.join(out_dir, name + ".srt"), captions(board, page))
     finally:

@@ -1075,9 +1075,12 @@ Views, Wireframe, Reset, Full screen, Close, Loading the model.
 ## The reel
 
 `nopekit site reel` films a one-minute video of the project from its built site, for a
-post: the product and its name, where its source is, the exploded view, its features one
-part at a time, the test rig (the map, then a claim at a time with its picture and its
-value against its limit), and the address again.
+post: the product from close by and its name, where its source is, the exploded view with
+each group of parts named, its features one part at a time (two shots each, the shell cut
+away for a part inside), the test rig (a tile for each claim, the map, then a claim at a
+time: its value, its limit and its picture), and the address again. Every beat is a whole
+number of half seconds, so a track at 120 beats a minute (`--audio`) cuts with the picture,
+until `duration_s` stretches them.
 
 ```sh
 nopekit site reel --init                # write a first site/reel.json to fill in
@@ -1099,7 +1102,10 @@ reaches one. It films on Linux, macOS and WSL.
 |---|---|
 | `schema` | `1` |
 | `title`, `tagline` | instead of the project's name and summary |
-| `features` | at most 8: `part` (a group or node of the 3D view, or a list), `title`, `caption`, `xray` (the other parts fade, for a part inside), `explode` (0 to 1), `zoom` (0.3 to 4), `azimuth` and `elevation` in degrees (the front is -90 for a Z-up model) |
+| `hook` | at most two short lines, one over each of the first two shots. Default: the tagline in two halves |
+| `accent` | the colour of the wipes, the numbers and the callouts, `"#b57bff"`. Not a status: those keep the site's colours |
+| `labels` | the words for each part in the exploded view, `{"main_pcb": "Main board"}`. Default: its name |
+| `features` | at most 8: `part` (a group or node of the 3D view, or a list), `title`, `caption`, `stat` (a number the site bakes and its unit, set large: `"27 keys"`), `xray` (the parts over it are cut away, for a part inside), `explode` (0 to 1), `zoom` (0.3 to 4), `azimuth` and `elevation` in degrees (the front is -90 for a Z-up model) |
 | `claims` | at most 6 claim ids, in order. Default: the first 3 with a picture, in the page's order |
 | `repo_url`, `site_url` | default: the git remote `origin`; no default for the site |
 | `view`, `viewer`, `up` | the 3D view's id; the viewer script under `site/`; `"z"` (default) or `"y"` |
@@ -1107,13 +1113,16 @@ reaches one. It films on Linux, macOS and WSL.
 
 **A video cannot be corrected once it is posted**, so what a page marks, the reel refuses
 (invariant 14): a site that is behind its records or edited by hand; a status word in
-`site/reel.json`; a number there that matches no number the site bakes. It says "open
+`site/reel.json` (its labels and hook too); a number there that matches no number the site
+bakes. And a frame is true by itself, since a person can stop the video on it: no number
+counts up, no tile changes colour, and a gauge's dot never swings past its value. It says "open
 source" only when the project's folder holds a licence file. The count of every status
 and the limits sentence are in every reel.
 
 **A project with its own viewer.** The stage is served over the project's site and never
 copied into it, so a site whose pages are its own films the same way. A forked
-`viewer3d.js` needs three calls the reel drives it with. Import them and spread them into
+`viewer3d.js` needs four calls the reel drives it with (`frameOf`, `setPose`, `placeOf`,
+`cutOpen`). Import them and spread them into
 its `api`:
 
 ```js
