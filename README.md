@@ -17,7 +17,7 @@ It's based on the [Grounding by Falsification](https://github.com/neuman/nopekit
 
 For example: “This shelf must carry 10 kg” becomes a load and a deflection limit. The agent designs a bracket; a beam check rejects it if it sags too far; a printability check rejects walls that are too thin. You can follow what failed, what changed, and why the next candidate is better.
 
-[See It In Action](#see-it-in-action) · [Built In Packs](#built-in-packs) · [External Packs](#external-packs) · [Getting Started](#getting-started)
+[See It In Action](#see-it-in-action) · [Built With Nopekit](#built-with-nopekit) · [Built In Packs](#built-in-packs) · [External Packs](#external-packs) · [Getting Started](#getting-started)
 
 ## See It In Action
 
@@ -30,6 +30,35 @@ For example: “This shelf must carry 10 kg” becomes a load and a deflection l
 The design history includes disconnected frames, thin walls and a frame that sagged far more than its optimizer predicted. Those rejected candidates are part of the record. The site shows what passed, what failed and what still waits on a physical build.
 
 For smaller starting points, explore the [bracket example](examples/bracket/README.md), which runs without extra dependencies, or the [motorcycle airflow example](examples/motorbike/README.md), which uses OpenFOAM and ParaView.
+
+## Built With Nopekit
+
+**Real projects, each with a live site showing its design and the evidence behind it.** Click a picture to explore one.
+
+<table>
+<tr>
+<td width="33%" valign="top" align="center">
+<a href="https://neuman.github.io/PETGasusDrone/"><img src="docs/img/showcase/petgasus.png" alt="PETGasus, a micro drone with a topology-optimized printed frame, four motors and propellers"></a>
+<br><b><a href="https://neuman.github.io/PETGasusDrone/">PETGasus</a></b>
+<br>A no-solder, 3D-printed, topology-optimized micro drone for an adult and a kid to build together.
+<br><a href="https://github.com/neuman/PETGasusDrone">Repository</a>
+</td>
+<td width="33%" valign="top" align="center">
+<a href="https://neuman.github.io/kitchenremod/marketing/"><img src="docs/img/showcase/kitchenremod.png" alt="A 3D model of a remodeled kitchen and the rooms around it"></a>
+<br><b><a href="https://neuman.github.io/kitchenremod/marketing/">Kitchen Remod</a></b>
+<br>A kitchen remodel as one model: a price catalog, NKBA planning-guideline checks and a 3D configurator.
+<br><a href="https://github.com/neuman/kitchenremod">Repository</a>
+</td>
+<td width="33%" valign="top" align="center">
+<a href="https://neuman.github.io/openfm/marketing/"><img src="docs/img/showcase/openfm.png" alt="OpenFM, a pocket FM synthesizer with a translucent printed case, knobs, keys and a small screen"></a>
+<br><b><a href="https://neuman.github.io/openfm/marketing/">OpenFM</a></b>
+<br>An open-source, 3D-printable pocket FM synthesizer, binary-compatible with the M-VAVE FM-1.
+<br><a href="https://github.com/neuman/openfm">Repository</a>
+</td>
+</tr>
+</table>
+
+**Built something with Nopekit? We want to show it here.** Open a [pull request](https://github.com/neuman/nopekit/pulls) that adds your project to this table: a link to its site or repository, one sentence on what it is, and a picture under `docs/img/showcase/`. Projects of any size and any domain are welcome, finished or not.
 
 ## Built In Packs
 
