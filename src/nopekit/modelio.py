@@ -158,7 +158,10 @@ _PATH_PREFIX = "nopekit_path_"
 #: OUTSIDE this set is recorded per module as a `spine_extras` name, because the
 #: spine digest does not cover it — fdm-print and cad-solid import `nopekit.site`
 #: for the node separator their locators carry (packs:H4).
-_SPINE_MODULE_FILES = frozenset({"models.py", "gates.py", "modelio.py", "verdicts.py"})
+_SPINE_MODULE_FILES = frozenset({
+    "models.py", "gates.py", "modelio.py", "verdicts.py",
+    "_verdicts_trace.py", "_verdicts_entries.py", "_verdicts_resolve.py",
+})
 
 #: Top-level names that are never a project's code and never a third-party
 #: instrument. `sys.stdlib_module_names` is 3.10+, the CI floor.

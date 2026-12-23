@@ -875,7 +875,8 @@ _CLOCK_ATTRS = frozenset({
 #: The spine modules that must never read the clock: they shape a verdict, a
 #: record or a digest, and a timestamp read inside one makes two identical runs
 #: write different bytes. The first three exist today; the others arrive in P1.2.
-CLOCKLESS_MODULES = ("store", "gates", "modelio", "verdicts", "vcs",
+CLOCKLESS_MODULES = ("store", "gates", "modelio", "verdicts",
+                     "_verdicts_trace", "_verdicts_entries", "_verdicts_resolve", "vcs",
                      # Architecture phase 3a: the graph and the round record are
                      # clock-free by construction — their bytes must not move
                      # with the time a command ran.

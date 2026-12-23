@@ -2,10 +2,10 @@
   "schema": 1,
   "kind": "control",
   "gate": "bracket.min_wall",
-  "rho": "92ab24ae4a3dd719885955f5de3e2335b8b06b9db040248d1731857157aea5b7",
-  "static": "18608c9be2469e8503df7d50e280d5601fabb43eb6eb70b7e7f782191f1e43a0",
+  "rho": "e1c646c1b381cabc1d4d7e335323605396d557312a7484b9879b31470bed0c34",
+  "static": "6ee466a244257d0bbe2a3a713fed48ce00436bb49023e433a10f9bce3f561b87",
   "static_parts": {
-    "spine": "98cf6295635cfab4cb748a6b9c143d307847385046da022e3b35ccfe8517d95d",
+    "spine": "40b3bf1dcc49bc2c4da9d7021e0d43b7a7009ab43d871333974790e03f64591b",
     "code": {
       "digest": "f026870eea78b411e6e8384e712ba89e3cb023f76dfc6aca31b62a135e7c0893",
       "files": [
@@ -153,5 +153,5 @@
   "measured": 3.0,
   "limit": 3.6,
   "units": "mm",
-  "digest": "847917c301e06f55fa7d2f0ae0052fb36841ff96a56e74c37ff1df341e29549b"
+  "digest": "70d9821f7036c8e9b631a7ad8fa3f04c5ed965f9e22353dd8bc2eb5a2cf31902"
 }

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "gate": "bracket.bed_fit",
-  "rho": "f1898752c22ffe5ae9cd5892654afaabeb075f0586ccb6cc390139d9e13ee9cb",
+  "rho": "ade06d76a729d60b99dfa82a13364f55fd065319c5559f73f4d69470d800eaa6",
   "code": {
     "digest": "9fdf57d7941a26cf0a8a9f07382ac77dc910b1614e5dfda32faf1ddb5cf56850",
     "files": [
@@ -9,7 +9,7 @@
     ],
     "fallback": ""
   },
-  "spine": "98cf6295635cfab4cb748a6b9c143d307847385046da022e3b35ccfe8517d95d",
+  "spine": "40b3bf1dcc49bc2c4da9d7021e0d43b7a7009ab43d871333974790e03f64591b",
   "reads": {
     "params": [
       [
@@ -87,5 +87,5 @@
     "prior_contradictions": 0,
     "code_digest": "9fdf57d7941a26cf0a8a9f07382ac77dc910b1614e5dfda32faf1ddb5cf56850"
   },
-  "digest": "0642df53d5edf8ae56b6aaece9d647c83a2bab9a4bdb42a4a24e1fb5524040d0"
+  "digest": "9c15a3fa69cf191538d1667100c53919654d272677824a3833d3ccd9863ec387"
 }

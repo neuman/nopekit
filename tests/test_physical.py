@@ -1618,6 +1618,8 @@ class RenderersAgreeOnPhysicalClaims(_env.EnvCase):
 #: it may build its view without the judge (P2.5a-D13).
 VIEW_ALLOWLIST = {
     ("verdicts.py", "view"): "the one builder: verdicts and each claim's standing",
+    ("_verdicts_resolve.py", "view"): "the one builder: verdicts and each claim's standing",
+    ("_verdicts_resolve.py", "apply_prerequisites"): "the one builder: verdicts and each claim's standing",
     ("verdicts.py", "apply_prerequisites"): "replaces a Resolution, never a ledger",
     ("cli.py", "_swept"): "replaces a Resolution, never a ledger",
     ("store.py", "save"): "a legacy write with the verdicts emptied",

@@ -201,7 +201,8 @@ class SpineDigestIsPortable(unittest.TestCase):
         self.assertRegex(first, r"^[0-9a-f]{64}$")
         self.assertEqual(verdicts.spine_digest(), first)
         self.assertEqual(verdicts.SPINE_MODULES,
-                         ("models.py", "gates.py", "modelio.py", "verdicts.py"))
+                         ("models.py", "gates.py", "modelio.py", "verdicts.py",
+                          "_verdicts_trace.py", "_verdicts_entries.py", "_verdicts_resolve.py"))
 
 
 class SpineDigestFollowsSemantics(_env.EnvCase):

@@ -2,10 +2,10 @@
   "schema": 1,
   "kind": "control",
   "gate": "bracket.deflection",
-  "rho": "38ae5d2b172675f2d41e22f94c51513af240f75948c639bd4a1d42d558fee02e",
-  "static": "864d457d4ff5b4daaffb541c69658dfb301d22d7541cc358edaebe27fa9eed7d",
+  "rho": "87508efe04240fc528a3da083b914b2f306b7ad547bb651c3d98373d9a6a7eac",
+  "static": "072fcfe412197111fcb94656ecd2602924bc4e965e933a5ec05c7e09fc263982",
   "static_parts": {
-    "spine": "98cf6295635cfab4cb748a6b9c143d307847385046da022e3b35ccfe8517d95d",
+    "spine": "40b3bf1dcc49bc2c4da9d7021e0d43b7a7009ab43d871333974790e03f64591b",
     "code": {
       "digest": "3cd3bc1d5386bbc6950c4c5997a234bc95c3885a5a49703715cef1638c85633b",
       "files": [
@@ -168,5 +168,5 @@
   "measured": 30.0,
   "limit": 0.5,
   "units": "mm",
-  "digest": "24d63eddecff4213d56ab320938989c2ac75b7ef77f69cd6d783e44d18fc5024"
+  "digest": "96fec066b28391b4d780af1af6119454589b5a3c8735491bd1979ea1691e4ead"
 }

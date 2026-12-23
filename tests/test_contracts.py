@@ -923,10 +923,11 @@ def _spine_sources() -> dict[str, str]:
     for name in sorted(os.listdir(SPINE_SRC)):
         full = os.path.join(SPINE_SRC, name)
         if name.endswith(".py") and os.path.isfile(full):
+            if name.startswith("_") and name not in NOT_SPINE_MODULES:
+                continue
             out[name] = _read(full)
         elif (os.path.isdir(full) and not name.startswith((".", "_"))
               and os.path.isfile(os.path.join(full, "__init__.py"))):
-            # Combine package submodules so AST-based checks see every exported def.
             parts = [_read(os.path.join(full, "__init__.py"))]
             for sub in sorted(os.listdir(full)):
                 if sub.endswith(".py") and sub != "__init__.py":

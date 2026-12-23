@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "gate": "bracket.model_validity",
-  "rho": "03af13c992463ee406e2616ddc8047a599e3f3ba29b8af66ef42ec490b50d404",
+  "rho": "f13f3dd38d445d889149455fa3e9ac0431b8bb2b67f858bb3607ba11e914bb26",
   "code": {
     "digest": "b296b9f02a670006bfdb03b1af25a79dd23b4722ee0c292a9b2ec0238917a133",
     "files": [
@@ -9,7 +9,7 @@
     ],
     "fallback": ""
   },
-  "spine": "98cf6295635cfab4cb748a6b9c143d307847385046da022e3b35ccfe8517d95d",
+  "spine": "40b3bf1dcc49bc2c4da9d7021e0d43b7a7009ab43d871333974790e03f64591b",
   "reads": {
     "params": [
       [
@@ -58,5 +58,5 @@
     "prior_contradictions": 0,
     "code_digest": "b296b9f02a670006bfdb03b1af25a79dd23b4722ee0c292a9b2ec0238917a133"
   },
-  "digest": "4c70e2bcf719fc72016760bb09c6b26a1f7e69518571c61dc7ded905586ffbb4"
+  "digest": "f47de9fd7868bba026d2d35484ddcf9a066b85ce7ff825da29a76effb21290e1"
 }
