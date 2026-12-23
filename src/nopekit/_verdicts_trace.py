@@ -1562,6 +1562,7 @@ def _install_hook() -> None:
         _install_env_recorder()
         sys.addaudithook(_audit)
         _HOOK_INSTALLS += 1
+        _v._HOOK_INSTALLS = _HOOK_INSTALLS
 
 
 @functools.lru_cache(maxsize=1)

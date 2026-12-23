@@ -1459,10 +1459,10 @@ def _doctor_people_row(results: list[dict], root: str, ledger: Ledger) -> None:
     committer = _cli.vcs.committer_ident(root)
     if who is None or committer is None:
         _check(results, "people", "warn", said["people_no_identity"].format(n=len(people)))
-    elif rounds.listed(people, who) is None:
+    elif _cli.rounds.listed(people, who) is None:
         _check(results, "people", "warn", said["people_not_listed"].format(
             n=len(people), names=names, who=who))
-    elif rounds.listed(people, committer) is None:
+    elif _cli.rounds.listed(people, committer) is None:
         _check(results, "people", "warn", said["people_committer_not_listed"].format(
             n=len(people), names=names, who=committer))
     else:

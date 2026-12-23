@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "gate": "bracket.bearing",
-  "rho": "e194117945a43e6659c1d971655505becfc7a60df6e3900aa88f9fc052311baa",
+  "rho": "5add8abf645ca7671fb5b2006b4e7e0e2d4e7619486b39d6c4d193e181efb8ad",
   "code": {
     "digest": "9099f9aa45b57a7fe1e27132311a2c1259955446903d64eb7c0297d602a7f321",
     "files": [
@@ -9,7 +9,7 @@
     ],
     "fallback": ""
   },
-  "spine": "40b3bf1dcc49bc2c4da9d7021e0d43b7a7009ab43d871333974790e03f64591b",
+  "spine": "f953fc0863eb8d12c53a92160963e3c9b4e7b463d87fd353fa562131d292689f",
   "reads": {
     "params": [
       [
@@ -79,5 +79,5 @@
     "prior_contradictions": 0,
     "code_digest": "9099f9aa45b57a7fe1e27132311a2c1259955446903d64eb7c0297d602a7f321"
   },
-  "digest": "ca7c17279120479e5b4a56d0de95c724e9bb94502285659df557146070613cae"
+  "digest": "07b3c29953103e64d9e67e87063af97b299297d04cd5de210998822ea92f26de"
 }

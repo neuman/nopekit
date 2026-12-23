@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "gate": "bracket.bending_stress",
-  "rho": "87c96085c0bd84561131c5e7da1b8ababfaa5752563c9b87e9cf10e5f6bd964a",
+  "rho": "cca3b2ef86739753f75fb05d43e834197fe90638bbdc6a9223136388e66539a4",
   "code": {
     "digest": "d331da46a69cea9f2332749e77cb340e7268fb7e438030c67231c3a34fa60d1e",
     "files": [
@@ -9,7 +9,7 @@
     ],
     "fallback": ""
   },
-  "spine": "40b3bf1dcc49bc2c4da9d7021e0d43b7a7009ab43d871333974790e03f64591b",
+  "spine": "f953fc0863eb8d12c53a92160963e3c9b4e7b463d87fd353fa562131d292689f",
   "reads": {
     "params": [
       [
@@ -78,5 +78,5 @@
     "prior_contradictions": 0,
     "code_digest": "d331da46a69cea9f2332749e77cb340e7268fb7e438030c67231c3a34fa60d1e"
   },
-  "digest": "d40bd5777b1e8acf569053360cd08cc3e015c0ba899f83a5099d0287b177ec9d"
+  "digest": "415e93532a2185076bd5ad36220104c8d0a46a171d35daed7aa8364893edfe1c"
 }

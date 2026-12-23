@@ -2,10 +2,10 @@
   "schema": 1,
   "kind": "control",
   "gate": "bracket.bending_stress",
-  "rho": "1b6580c987b26dafcdd28f826a51394c3d612e466bce834f6b3d2711bd20cb1b",
-  "static": "8421dd83b71e52a5c4b1cf9b97f936a441c4c99f22fba56ce069c58b2d87977c",
+  "rho": "f92633b0d5a2f3aa922c3e51f7081ae08560aaf89d448d8ec2b0e347709bd352",
+  "static": "ed3709282c155795e149e5b80261cfc94d25c2ba9961177066c3abb5fcb28629",
   "static_parts": {
-    "spine": "40b3bf1dcc49bc2c4da9d7021e0d43b7a7009ab43d871333974790e03f64591b",
+    "spine": "f953fc0863eb8d12c53a92160963e3c9b4e7b463d87fd353fa562131d292689f",
     "code": {
       "digest": "d331da46a69cea9f2332749e77cb340e7268fb7e438030c67231c3a34fa60d1e",
       "files": [
@@ -163,5 +163,5 @@
   "measured": 3.75,
   "limit": 1.0,
   "units": "utilisation",
-  "digest": "660d74fbd5ac37ff6bbdc37d59720a6d4cf451955ee4b9c133ef38ae66bf7ee2"
+  "digest": "739f8474a3ec5a0514a124e068f8913d64d1af98ead0fe143ac391d18263b132"
 }

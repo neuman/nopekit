@@ -228,6 +228,17 @@ def _read(path: str) -> str:
         return fh.read()
 
 
+def _cli_sources() -> list[str]:
+    """``cli.py`` and its internal ``_cli_*.py`` shards."""
+    pkg = os.path.dirname(CLI_PY)
+    paths = [CLI_PY] + [
+        os.path.join(pkg, fn)
+        for fn in sorted(os.listdir(pkg))
+        if fn.startswith("_cli_") and fn.endswith(".py")
+    ]
+    return [_read(p) for p in paths]
+
+
 # --------------------------------------------------------------------------- #
 # CheckServesTheCache: one copy, a first check that runs, then the cache
 # --------------------------------------------------------------------------- #
@@ -460,12 +471,14 @@ class CheckServesTheCache(unittest.TestCase):
         readers = {"cmd_status", "cmd_claim_list", "cmd_claim_show", "cmd_report",
                    "cmd_site_build", "cmd_gate_show", "cmd_why", "cmd_doctor", "cmd_check",
                    "_round_run"}
-        source = _read(CLI_PY)
-        callers = _callers_of(source, "_resolved")
+        callers: set[str] = set()
+        for source in _cli_sources():
+            callers |= _callers_of(source, "_resolved")
         # Architecture phase 3a: `check`'s locked body is `_check_run`, which
         # `round` shares — through `_resolved` like every reader.
         self.assertIn("_check_run", callers)
-        callers |= _callers_of(source, "_check_run")
+        for source in _cli_sources():
+            callers |= _callers_of(source, "_check_run")
         self.assertEqual(readers - callers, set(),
                          "these readers do not go through _resolved")
 
@@ -478,20 +491,22 @@ class CliKeepsNoCopyOfTheRules(unittest.TestCase):
         """S-28, the cli half: no staleness rule, no flattening, no param-read
         recorder and no run record of its own. `verdicts` decides what is
         current and `modelio.flat_params` flattens, once each."""
-        tree = ast.parse(_read(CLI_PY))
-        defined = {node.name for node in ast.walk(tree)
+        trees = [ast.parse(src) for src in _cli_sources()]
+        defined = {node.name for tree in trees for node in ast.walk(tree)
                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
         self.assertEqual(defined & {"_staleness", "_flat_params", "_ParamReads",
                                     "_refresh_param_gates"}, set())
-        attrs = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+        attrs = {node.attr for tree in trees for node in ast.walk(tree)
+                 if isinstance(node, ast.Attribute)}
         # `inputs_hash` and `model_hash` stay, as display ids (`ingest --json`,
         # `check --json`'s `model_hash`); what goes is comparing them.
         self.assertEqual(attrs & {"record_run", "last_run"}, set(),
                          "the cli still records a sweep or reads the last one")
-        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-                    for alias in node.names}
+        imported = {alias.name for tree in trees for node in ast.walk(tree)
+                    if isinstance(node, ast.ImportFrom) for alias in node.names}
         self.assertNotIn("RunMeta", imported)
-        called = {f"{node.func.value.id}.{node.func.attr}" for node in ast.walk(tree)
+        called = {f"{node.func.value.id}.{node.func.attr}" for tree in trees
+                  for node in ast.walk(tree)
                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                   and isinstance(node.func.value, ast.Name)}
         for name in ("modelio.flat_params", "verdicts.sweep", "verdicts.resolve",

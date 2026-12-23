@@ -1835,13 +1835,19 @@ def mutation_sites(sources: dict[str, str]) -> tuple[list[str], list[str]]:
     named: list[str] = []
     spoken: list[str] = []
     for rel, text in sorted(sources.items()):
-        stem = os.path.splitext(os.path.basename(rel))[0]
+        # Map internal facade shards back to their public module name so every
+        # mutation site in `_verdicts_*.py` / `_cli_*.py` is still walked and
+        # matched against the same subject/excuse list.
+        owner = ("verdicts.py" if rel.startswith("_verdicts_") and rel.endswith(".py")
+                 else "cli.py" if rel.startswith("_cli_") and rel.endswith(".py")
+                 else rel)
+        stem = os.path.splitext(os.path.basename(owner))[0]
         if not rel.endswith(".py"):
             if _SPOKEN.search(text):
-                spoken.append(rel)
+                spoken.append(owner)
             continue
         if _NAMED.search(stem):
-            named.append(rel)
+            named.append(owner)
         tree = ast.parse(text, rel)
         docs = _docstrings(tree)
 
@@ -1850,12 +1856,12 @@ def mutation_sites(sources: dict[str, str]) -> tuple[list[str], list[str]]:
                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     qual = f"{scope}.{child.name}" if scope else child.name
                     if _NAMED.search(child.name):
-                        named.append(f"{rel}:{qual}")
+                        named.append(f"{owner}:{qual}")
                     walk(child, qual)
                     continue
                 if isinstance(child, ast.Constant) and isinstance(child.value, str) \
                         and id(child) not in docs and _SPOKEN.search(child.value):
-                    site = f"{rel}:{scope or '<module>'}"
+                    site = f"{owner}:{scope or '<module>'}"
                     if site not in spoken:
                         spoken.append(site)
                 walk(child, scope)

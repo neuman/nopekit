@@ -646,7 +646,7 @@ def cmd_candidate(args: argparse.Namespace) -> int:
         raise NopekitError("git has no identity here (user.name and user.email); a candidate "
                            "is committed as a person")
     for ident in (who, committer):
-        if rounds.listed(people, ident) is None:
+        if _cli.rounds.listed(people, ident) is None:
             raise NopekitError(f"{printable(ident)} is not in `people` in "
                                f"{store.NOPEKIT_DIR}/{store.PROJECT_NAME}; a candidate is "
                                f"committed only as a person listed there, as a round is")
@@ -658,7 +658,7 @@ def cmd_candidate(args: argparse.Namespace) -> int:
         changed = _cli.vcs.changed_paths(root)
         if changed is None:
             raise NopekitError("git did not list what changed; no candidate was made")
-        plan = rounds.stage_plan(root, changed)
+        plan = _cli.rounds.stage_plan(root, changed)
         if plan.staged:
             added = _cli.vcs.add(root, plan.staged)
             if not added.ok:
