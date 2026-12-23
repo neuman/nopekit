@@ -115,7 +115,7 @@ def run_targets(
         sys.stderr.write("No tests selected.\n")
         return 1
 
-    workers = jobs if jobs > 0 else min(os.cpu_count() or 4, 12, len(buckets))
+    workers = jobs if jobs > 0 else min(os.cpu_count() or 4, 16, len(buckets))
     t0 = time.perf_counter()
 
     results: list[dict] = []
@@ -174,19 +174,13 @@ def _print_progress(res: dict, verbose: bool) -> None:
 #: fan out across all worker cores.
 _CLASS_SHARD_MODULES = frozenset({
     "test_admission",
-    "test_aero_openfoam",
-    "test_cfd_views",
-    "test_doctor",
-    "test_export",
     "test_firmware_ci",
     "test_mutation",
     "test_packs",
     "test_pcb_kicad",
     "test_physical",
     "test_prerequisites",
-    "test_receive",
     "test_records",
-    "test_site_truth",
     "test_staleness",
 })
 
