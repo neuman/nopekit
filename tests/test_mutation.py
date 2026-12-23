@@ -1840,6 +1840,7 @@ def mutation_sites(sources: dict[str, str]) -> tuple[list[str], list[str]]:
         # matched against the same subject/excuse list.
         owner = ("verdicts.py" if rel.startswith("_verdicts_") and rel.endswith(".py")
                  else "cli.py" if rel.startswith("_cli_") and rel.endswith(".py")
+                 else "report.py" if rel.startswith("_report_") and rel.endswith(".py")
                  else rel)
         stem = os.path.splitext(os.path.basename(owner))[0]
         if not rel.endswith(".py"):
