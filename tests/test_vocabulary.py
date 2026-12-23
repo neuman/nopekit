@@ -409,12 +409,10 @@ def scan(channel: str, lines: list[str], banned: set[str], masks: list[str],
 
 
 def readme_status_lines() -> list[str]:
-    """README's status table ("Run checks and read the results"), line by line:
-    where it defines the statuses for a reader. (It was "Why you should believe
-    the output" until README's rewrite on 2026-10-16.)"""
+    """README's workflow/status section ("Using Nopekit Step By Step"), line by line."""
     with open(os.path.join(_env.REPO, "README.md"), encoding="utf-8") as fh:
         text = fh.read()
-    section = text.split("### Run checks and read the results", 1)[1].split("\n### ", 1)[0]
+    section = text.split("## Using Nopekit Step By Step", 1)[1].split("\n## ", 1)[0]
     return [ln for ln in section.splitlines() if ln.strip()]
 
 

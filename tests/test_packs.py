@@ -981,6 +981,8 @@ class ControlsAreSealed(unittest.TestCase):
 #: that gains or loses an edge turns ``test_the_edges_are_these`` red instead of
 #: quietly re-defining what the isolation test checks.
 EDGES: dict[str, list[tuple[str, str]]] = {
+    "acoustics-wind": [(d, "acoustics.cavity_validity") for d in (
+        "acoustics.blow_pressure", "acoustics.duet_interval", "acoustics.helmholtz_pitch")],
     "topology-simp": [(d, "simp.case_valid") for d in ("simp.displacement", "simp.stress")],
     "beam-analytic": [
         ("beam.deflection", "beam.model_validity"),
@@ -1466,7 +1468,7 @@ class ControlsAreIsolated(unittest.TestCase):
         # Base 45, one PCB edge, three firmware edges (firmware-ci's: F1 replaced
         # firmware-zmk's three, F2 added fw.tx_power's, and J3 dropped fw.build's
         # on the CI guard) and two print/CAD edges.
-        self.assertEqual(sum(len(e) for e in declared.values()), 51)
+        self.assertEqual(sum(len(e) for e in declared.values()), 54)
         registry = gates_mod.Registry()
         gates_mod.load_project_gates(os.path.join(REPO, "examples", "bracket"), registry)
         self.assertEqual(sorted(_declared_edges(registry)), sorted(BRACKET_EDGES))

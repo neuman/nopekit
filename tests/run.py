@@ -14,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import concurrent.futures
 import io
 import multiprocessing
@@ -168,13 +169,62 @@ def _print_progress(res: dict, verbose: bool) -> None:
         sys.stderr.flush()
 
 
+#: Heavy modules sharded by TestCase class during full discovery so long
+#: single-module tail runs (e.g. test_mutation, test_admission, test_pcb_kicad)
+#: fan out across all worker cores.
+_CLASS_SHARD_MODULES = frozenset({
+    "test_admission",
+    "test_aero_openfoam",
+    "test_cfd_views",
+    "test_doctor",
+    "test_export",
+    "test_firmware_ci",
+    "test_mutation",
+    "test_packs",
+    "test_pcb_kicad",
+    "test_physical",
+    "test_prerequisites",
+    "test_receive",
+    "test_records",
+    "test_site_truth",
+    "test_staleness",
+})
+
+
+def _test_classes_in(module_name: str) -> list[str]:
+    """Top-level TestCase subclasses in ``tests/<module_name>.py`` via AST (no import)."""
+    path = os.path.join(TESTS_DIR, f"{module_name}.py")
+    try:
+        tree = ast.parse(open(path, encoding="utf-8").read(), filename=path)
+    except (OSError, SyntaxError):
+        return []
+    classes: list[str] = []
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef) or node.name.startswith("_"):
+            continue
+        has_test = any(
+            isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) and ch.name.startswith("test_")
+            for ch in node.body
+        )
+        if has_test:
+            classes.append(f"{module_name}.{node.name}")
+    return classes
+
+
 def discover_modules() -> list[str]:
-    """Every ``test_*.py`` module directly under ``tests/``."""
-    return sorted(
-        fn[:-3]
-        for fn in os.listdir(TESTS_DIR)
-        if fn.startswith("test_") and fn.endswith(".py")
-    )
+    """Every ``test_*.py`` module under ``tests/``, sharding heavy modules by class."""
+    out: list[str] = []
+    for fn in sorted(os.listdir(TESTS_DIR)):
+        if not (fn.startswith("test_") and fn.endswith(".py")):
+            continue
+        mod = fn[:-3]
+        if mod in _CLASS_SHARD_MODULES:
+            sharded = _test_classes_in(mod)
+            if sharded:
+                out.extend(sharded)
+                continue
+        out.append(mod)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
