@@ -57,7 +57,7 @@ from unittest import mock
 import _env
 
 TESTS = os.path.join(_env.REPO, "tests")
-CLAUDE_MD = os.path.join(_env.REPO, "CLAUDE.md")
+CLAUDE_MD = os.path.join(_env.REPO, "docs", "INVARIANTS.md")
 
 #: CLAUDE.md's numbered invariants -> the class(es) that carry each. A value may
 #: be a list. When CLAUDE.md gains an invariant, it gains its entry here in the
