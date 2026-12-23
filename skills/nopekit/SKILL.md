@@ -75,8 +75,11 @@ requirements:
 
 **4-step falsifier escalation ladder** (strict order for every measurable claim):
 1. **Existing nopekit packs** — run `nopekit packs list` and `nopekit gap --propose`;
-   add matching bundled packs (`nopekit packs add <name>`), then **run `nopekit packs skills`
-   and read its `PACK.md`, `lenses.md` and skills** before working in that domain. Next
+   add matching bundled packs (`nopekit packs add <name>`), then **run
+   `nopekit packs skills --index`** to see each live pack's `PACK.md`, `lenses.md`,
+   skills, and Tier-3 `references/`, and read one domain at a time with
+   `nopekit packs skills --pack <name>` (or open only the `references/` files you
+   need) before working in that domain. Next
    search unofficial packs on GitHub (`gh search repos --topic nopekit-pack <terms>`),
    pinning `{repo, commit}` in `spec/packs.json` and validating locally.
 2. **Trusted open-source project** — validated library/tool to base a new pack on.

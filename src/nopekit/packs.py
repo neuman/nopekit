@@ -1234,6 +1234,12 @@ def validate(pack_dir: str, *, tier: int = Tier.BUILD,
                 f"(want more than {MIN_DOC_LINES}; PACK_FORMAT asks for ~150) — "
                 f"a stub here means an agent works the domain blind"
             )
+        total_lines = len(doc.splitlines())
+        if notes is not None and total_lines > 200:
+            notes.append(
+                f"{DOC_NAME} is {total_lines} lines (tier-2 budget is ~150 lines) — "
+                f"move deep essays and worked examples into references/"
+            )
         if doc and "cannot" not in doc.lower():
             problems.append(
                 f"{DOC_NAME} never says what this pack CANNOT settle — that section prevents "

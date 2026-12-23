@@ -2308,6 +2308,30 @@ class PackSkillsArePrinted(_env.EnvCase):
         self.assertEqual(packs_mod.skill_files(pack),
                          [("a", os.path.join(pack, "skills", "a", "SKILL.md"))])
 
+    def test_packs_skills_index_and_bundled_tier2_budget(self):
+        root = self._project(["demo"])
+        demo = self._pack(root, "demo", {"a-setup": "set up a case\n"})
+        os.makedirs(os.path.join(demo, "references"))
+        with open(os.path.join(demo, "references", "guide.md"), "w", encoding="utf-8") as fh:
+            fh.write("# deep guide\n")
+        proc = _env.nopekit(["packs", "skills", "--index"], cwd=root)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("== demo", proc.stdout)
+        self.assertIn("guide.md", proc.stdout)
+        self.assertNotIn("set up a case", proc.stdout)
+        doc = json.loads(_env.nopekit(["packs", "skills", "--index", "--json"], cwd=root).stdout)
+        (row,) = doc["packs"]
+        self.assertEqual(row["name"], "demo")
+        self.assertTrue(any(p.endswith("guide.md") for p in row["references"]))
+        packs_dir = os.path.join(_env.REPO, "packs")
+        for name in sorted(os.listdir(packs_dir)):
+            doc_path = os.path.join(packs_dir, name, "PACK.md")
+            if os.path.isfile(doc_path):
+                lines = len(open(doc_path, encoding="utf-8").read().splitlines())
+                with self.subTest(pack=name):
+                    self.assertLessEqual(lines, 200,
+                                         f"packs/{name}/PACK.md is {lines} lines (tier-2 budget <= 200)")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

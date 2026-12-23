@@ -6596,27 +6596,73 @@ def cmd_packs_skills(args: argparse.Namespace) -> int:
                      "skills": [{"name": skill, "path": path,
                                  "text": packs._read_text(path, f"{name} skill {skill}")}
                                 for skill, path in packs.skill_files(directory)]})
+    index_only = bool(getattr(args, "index", False))
     if args.json:
-        _dump({"packs": rows, "missing": missing})
+        if index_only:
+            def _ref_paths(d: str) -> list[str]:
+                rdir = os.path.join(d, "references")
+                if not os.path.isdir(rdir):
+                    return []
+                return [os.path.join(rdir, fn) for fn in sorted(os.listdir(rdir))
+                        if fn.endswith(".md") and os.path.isfile(os.path.join(rdir, fn))]
+            index_rows = [
+                {
+                    "name": r["name"],
+                    "dir": r["dir"],
+                    "pack_md": {"path": r["pack_md"]["path"],
+                                "lines": len(r["pack_md"]["text"].splitlines())},
+                    "lenses": ({"path": r["lenses"]["path"],
+                                "lines": len(r["lenses"]["text"].splitlines())}
+                               if r["lenses"] else None),
+                    "skills": [{"name": s["name"], "path": s["path"],
+                                "lines": len(s["text"].splitlines())}
+                               for s in r["skills"]],
+                    "references": _ref_paths(r["dir"]),
+                }
+                for r in rows
+            ]
+            _dump({"packs": index_rows, "missing": missing})
+        else:
+            _dump({"packs": rows, "missing": missing})
         return 1 if missing else 0
     if not rows and not missing:
         _say("no live packs in this project — `nopekit packs list` shows what exists, "
              "`nopekit packs add <name>` makes one live")
         return 0
-    for row in rows:
-        if row["pack_md"]["text"]:
-            _say(f"== {row['name']}/{packs.DOC_NAME}  ({row['pack_md']['path']})")
-            text = row["pack_md"]["text"]
-            sys.stdout.write(text if text.endswith("\n") else text + "\n")
-        if row["lenses"]:
-            _say(f"== {row['name']}/{packs.LENSES_NAME}  ({row['lenses']['path']})")
-            text = row["lenses"]["text"]
-            sys.stdout.write(text if text.endswith("\n") else text + "\n")
-        for skill in row["skills"]:
-            _say(f"== {row['name']}/{packs.SKILLS_DIR}/{skill['name']}/{packs.SKILL_NAME}  "
-                 f"({skill['path']})")
-            text = skill["text"]
-            sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    if index_only:
+        for row in rows:
+            _say(f"== {row['name']}  ({row['dir']})")
+            if row["pack_md"]["text"]:
+                n = len(row["pack_md"]["text"].splitlines())
+                _say(f"  PACK.md      ({n} lines)  {row['pack_md']['path']}")
+            if row["lenses"]:
+                n = len(row["lenses"]["text"].splitlines())
+                _say(f"  lenses.md    ({n} lines)  {row['lenses']['path']}")
+            for skill in row["skills"]:
+                n = len(skill["text"].splitlines())
+                _say(f"  skill/{skill['name']}  ({n} lines)  {skill['path']}")
+            rdir = os.path.join(row["dir"], "references")
+            if os.path.isdir(rdir):
+                refs = [fn for fn in sorted(os.listdir(rdir))
+                        if fn.endswith(".md") and os.path.isfile(os.path.join(rdir, fn))]
+                if refs:
+                    _say(f"  references/  ({len(refs)} files): {', '.join(refs)}")
+        _say("read one pack with `nopekit packs skills --pack <name>`, or open any path above")
+    else:
+        for row in rows:
+            if row["pack_md"]["text"]:
+                _say(f"== {row['name']}/{packs.DOC_NAME}  ({row['pack_md']['path']})")
+                text = row["pack_md"]["text"]
+                sys.stdout.write(text if text.endswith("\n") else text + "\n")
+            if row["lenses"]:
+                _say(f"== {row['name']}/{packs.LENSES_NAME}  ({row['lenses']['path']})")
+                text = row["lenses"]["text"]
+                sys.stdout.write(text if text.endswith("\n") else text + "\n")
+            for skill in row["skills"]:
+                _say(f"== {row['name']}/{packs.SKILLS_DIR}/{skill['name']}/{packs.SKILL_NAME}  "
+                     f"({skill['path']})")
+                text = skill["text"]
+                sys.stdout.write(text if text.endswith("\n") else text + "\n")
     for name in missing:
         _say(f"{_tag('FAIL')} {name} is not on any search path" if named else
              f"{_tag('FAIL')} {name} is in meta.packs but was not found on any search path")
@@ -11859,6 +11905,9 @@ def build_parser() -> argparse.ArgumentParser:
                                  "pack's domain")
     p.add_argument("--pack", action="append", default=[], metavar="NAME",
                    help="this discoverable pack instead of the live ones (repeatable)")
+    p.add_argument("--index", action="store_true",
+                   help="print a compact index of paths and line counts (including references/) "
+                        "instead of full text")
     p.set_defaults(func=cmd_packs_skills)
 
     p = pack_sub.add_parser("validate", parents=[common],
