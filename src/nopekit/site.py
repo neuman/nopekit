@@ -3891,9 +3891,23 @@ def clean_assets(root: str, keep: Iterable[str]) -> list:
         keeping.add(posixpath.normpath(text))
 
     removed: list[str] = []
+    # Respect opt-in `.nopekit-keep` markers so existing projects upgrading to
+    # nopekit can protect pre-existing subdirectories under `site/assets/` (e.g.
+    # Vite source assets) without `site build` or the Stop hook deleting them.
+    protected: list[str] = []
+    for directory, _dirnames, filenames in os.walk(assets):
+        if ".nopekit-keep" in filenames and directory != assets:
+            protected.append(os.path.abspath(directory))
+
+    def _is_protected(path: str) -> bool:
+        ap = os.path.abspath(path)
+        return any(ap == p or ap.startswith(p + os.sep) for p in protected)
+
     # Bottom-up so a directory is visited after its children and can be pruned
     # in the same pass once it is empty.
     for directory, _dirnames, filenames in os.walk(assets, topdown=False):
+        if _is_protected(directory):
+            continue
         for name in sorted(filenames):
             path = os.path.join(directory, name)
             relative = os.path.relpath(path, assets).replace(os.sep, "/")
